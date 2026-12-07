@@ -60,7 +60,8 @@ export function UsersPanel() {
                     <Avatar user={u} size={32} />
                     <span>
                       <span className="t-label ink block">{u.name}</span>
-                      <span className="t-caption muted">{u.email}</span>
+                      <span className="t-caption muted block">{u.email}</span>
+                      {u.referredBy && <span className="t-caption muted">Referred by {users.find((r) => r.id === u.referredBy)?.name ?? 'unknown'}{u.referralRewardedAt ? ' · reward paid' : ''}</span>}
                     </span>
                   </span>
                 </td>

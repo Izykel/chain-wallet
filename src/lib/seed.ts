@@ -24,8 +24,24 @@ const prefs = (): UserPrefs => ({
   notifications: { deposits: true, withdrawals: true, earn: true, marketing: false },
 });
 
+/** Short shareable code, e.g. "AMAKA7Q2". */
+export function makeReferralCode(name: string, taken: string[] = []): string {
+  const base = name.replace(/[^a-z]/gi, '').toUpperCase().slice(0, 6) || 'CHAIN';
+  const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+  for (;;) {
+    const code = base + Array.from({ length: 3 }, () => chars[Math.floor(Math.random() * chars.length)]).join('');
+    if (!taken.includes(code)) return code;
+  }
+}
+
+/** A fresh account record with defaults (used by the seed and by registration). */
+export function newUserRecord(partial: Partial<User> & Pick<User, 'id' | 'name' | 'email'>): User {
+  return user({ joinedAt: Date.now(), ...partial });
+}
+
 function user(partial: Partial<User> & Pick<User, 'id' | 'name' | 'email'>): User {
   return {
+    referralCode: makeReferralCode(partial.name),
     joinedAt: Date.now() - 120 * DAY,
     status: 'active',
     kyc: 'unverified',
@@ -41,7 +57,7 @@ function user(partial: Partial<User> & Pick<User, 'id' | 'name' | 'email'>): Use
 export function createSeed(): AppState {
   const now = Date.now();
   return {
-    version: 2,
+    version: 4,
     session: { userId: null, adminUnlocked: false },
     users: [
       user({
@@ -49,15 +65,17 @@ export function createSeed(): AppState {
         name: 'Ezekiel',
         email: 'ezekiel@example.com',
         avatar: 'portrait',
+        gender: 'male',
         usd: 23000,
         holdings: { bitcoin: 0.055, ethereum: 0.85, solana: 0.4, binancecoin: 1 },
         stocks: { AAPL: 4, NVDA: 6, TSLA: 2 },
         card: { ...issueCard(), expiry: '05/29' },
+        referralCode: 'EZEKIEL10',
       }),
-      user({ id: 'u_amaka', name: 'Amaka Obi', email: 'amaka@example.com', kyc: 'pending', usd: 1250, holdings: { ethereum: 0.3 } }),
-      user({ id: 'u_tunde', name: 'Tunde Bello', email: 'tunde@example.com', kyc: 'verified', usd: 4800, holdings: { bitcoin: 0.02, tether: 500 }, stocks: { MSFT: 1.5 } }),
-      user({ id: 'u_lina', name: 'Lina Park', email: 'lina@example.com', kyc: 'verified', usd: 310, holdings: { solana: 12 } }),
-      user({ id: 'u_marco', name: 'Marco Rossi', email: 'marco@example.com', status: 'suspended', suspendReason: 'Chargeback fraud investigation', usd: 90 }),
+      user({ id: 'u_amaka', name: 'Amaka Obi', email: 'amaka@example.com', gender: 'female', kyc: 'pending', referredBy: CURRENT_USER_ID, referralCode: 'AMAKA4KD', usd: 1250, holdings: { ethereum: 0.3 } }),
+      user({ id: 'u_tunde', name: 'Tunde Bello', email: 'tunde@example.com', gender: 'male', kyc: 'verified', usd: 4800, holdings: { bitcoin: 0.02, tether: 500 }, stocks: { MSFT: 1.5 }, referralCode: 'TUNDE7XP' }),
+      user({ id: 'u_lina', name: 'Lina Park', email: 'lina@example.com', gender: 'female', kyc: 'verified', usd: 310, holdings: { solana: 12 }, referralCode: 'LINA9RT' }),
+      user({ id: 'u_marco', name: 'Marco Rossi', email: 'marco@example.com', gender: 'male', status: 'suspended', suspendReason: 'Chargeback fraud investigation', usd: 90, referralCode: 'MARCO2WQ' }),
     ],
     deposits: [
       { id: 'd_seed1', userId: 'u_amaka', method: 'card', asset: 'usd', amount: 300, usdValue: 300, reference: 'CHK-7Q2LMA', status: 'pending', createdAt: now - 2 * 3600_000 },
@@ -89,6 +107,8 @@ export function createSeed(): AppState {
       seasonLabel: 'Harmattan season',
       minWithdrawalUsd: 10,
       swapFeePct: 0.3,
+      signupBonusUsd: 10,
+      referralRewardUsd: 5,
     },
     audit: [],
   };

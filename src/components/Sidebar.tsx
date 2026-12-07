@@ -6,6 +6,7 @@ const MORE = [
   { to: '/earn', label: 'Invest / Earn', icon: 'earn' as const },
   { to: '/add-balance', label: 'Add Balance', icon: 'down' as const },
   { to: '/withdraw', label: 'Withdraw', icon: 'up' as const },
+  { to: '/refer', label: 'Refer & earn', icon: 'gift' as const },
   { to: '/markets', label: 'Markets', icon: 'chart' as const },
   { to: '/activity', label: 'Activity', icon: 'clock' as const },
 ];

@@ -1,13 +1,18 @@
-import { useLocation, useNavigate } from 'react-router-dom';
+import { useState } from 'react';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { Avatar } from '../components/Avatar';
+import { Button } from '../components/Button';
+import { TextField } from '../components/Field';
 import { Icon } from '../components/Icon';
-import { signIn } from '../lib/actions';
+import { signIn, signInWithEmail } from '../lib/actions';
+import { formatMoney } from '../lib/format';
 import { CURRENT_USER_ID } from '../lib/seed';
 import { useAction } from '../hooks/useAction';
 import { useAppState } from '../hooks/useAppState';
 
 export default function SignIn() {
-  const { users } = useAppState();
+  const { users, settings } = useAppState();
+  const [email, setEmail] = useState('');
   const navigate = useNavigate();
   const location = useLocation();
   const { run, pending } = useAction();
@@ -40,6 +45,28 @@ export default function SignIn() {
           {pending === 'signin' ? <span className="spinner" style={{ width: 18, height: 18 }} /> : <Icon name="chevron" size={24} />}
         </button>
 
+        <div className="auth__divider" role="separator">
+          <span>or sign in with email</span>
+        </div>
+        <form
+          className="stack-12"
+          onSubmit={async (e) => {
+            e.preventDefault();
+            const r = await run('email', () => signInWithEmail(email));
+            if (r.ok) navigate(from, { replace: true });
+          }}
+        >
+          <TextField label="Email" type="email" autoComplete="email" inputMode="email" value={email} onChange={(e) => setEmail(e.target.value)} />
+          <Button type="submit" variant="secondary" block loading={pending === 'email'}>
+            Sign in
+          </Button>
+        </form>
+        <p className="t-body muted center">
+          New here?{' '}
+          <Link to="/register" className="link-btn">
+            Create an account{(settings.signupBonusUsd ?? 0) > 0 ? ` and get ${formatMoney(settings.signupBonusUsd)}` : ''}
+          </Link>
+        </p>
         <p className="t-caption muted center">Demo build — data is stored in this browser only. Wire real authentication before launch.</p>
       </div>
     </main>

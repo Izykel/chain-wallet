@@ -11,6 +11,7 @@ import type {
   Deposit,
   DepositMethod,
   DocType,
+  Gender,
   KycRequest,
   Result,
   Settings,
@@ -23,6 +24,7 @@ import { DEPOSIT_COIN_IDS, coinMeta } from './coins';
 import { positionValue } from './earn';
 import { roundCoin, roundUsd, sleep, uid } from './format';
 import { DEFAULT_DEPOSIT_ADDRESSES, isPlausibleAddress, simulatePayout } from './hotWallet';
+import { makeReferralCode, newUserRecord } from './seed';
 import { getState, setState } from './store';
 
 const NETWORK_DELAY = 650;
@@ -74,6 +76,27 @@ function activeUser(userId: string): { user?: User; error?: string } {
   return { user };
 }
 
+/** Pay the referrer of `userId` once, after that user is verified. Suspended referrers aren't paid. */
+function payReferralReward(s: AppState, userId: string): AppState {
+  const friend = findUser(s, userId);
+  const referrer = findUser(s, friend?.referredBy);
+  const reward = roundUsd(s.settings.referralRewardUsd ?? 0);
+  if (!friend || !referrer || friend.referralRewardedAt || reward <= 0 || referrer.status !== 'active') return s;
+  const first = friend.name.split(' ')[0];
+  return audit(
+    {
+      ...patchUser(patchUser(s, friend.id, (u) => ({ ...u, referralRewardedAt: Date.now() })), referrer.id, (u) => adjust(u, 'usd', reward)),
+      transactions: [
+        tx({ userId: referrer.id, type: 'referral', title: 'Referral reward', detail: `${friend.name} verified their identity`, usd: reward, status: 'completed', refId: friend.id }),
+        ...s.transactions,
+      ],
+      notifications: [notify(referrer.id, 'You earned a referral reward', `${first} verified their identity, so ${formatUsd(reward)} was added to your wallet.`, 'success'), ...s.notifications],
+    },
+    'Referral reward paid',
+    `${formatUsd(reward)} → ${referrer.email} for ${friend.email}`,
+  );
+}
+
 // ---------------------------------------------------------------- session
 
 export async function signIn(userId: string): Promise<Result> {
@@ -82,6 +105,87 @@ export async function signIn(userId: string): Promise<Result> {
   if (!user) return fail('Account not found.');
   setState((s) => ({ ...s, session: { ...s.session, userId } }));
   return { ok: true, message: `Welcome back, ${user.name.split(' ')[0]}` };
+}
+
+const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
+const formatUsd = (n: number) => `$${n % 1 ? n.toFixed(2) : n}`;
+
+/** Find the account for an email address (demo sign-in: no passwords until a real backend exists). */
+export async function signInWithEmail(email: string): Promise<Result> {
+  const e = email.trim().toLowerCase();
+  if (!EMAIL_RE.test(e)) return fail('Enter a valid email address.');
+  const user = getState().users.find((u) => u.email.toLowerCase() === e);
+  if (!user) return fail('No account uses that email. Create one instead.');
+  return signIn(user.id);
+}
+
+/** The account a referral code belongs to, if any. */
+export function referrerFor(code: string | null | undefined): User | undefined {
+  const c = code?.trim().toUpperCase();
+  return c ? getState().users.find((u) => u.referralCode === c) : undefined;
+}
+
+export interface RegisterInput {
+  name: string;
+  email: string;
+  gender?: Gender;
+  referralCode?: string;
+}
+
+/** Create an account, credit the sign-up bonus, link the referrer, and sign the new user in. */
+export async function registerUser(input: RegisterInput): Promise<Result> {
+  const name = input.name.trim().replace(/\s+/g, ' ');
+  const email = input.email.trim().toLowerCase();
+  const code = input.referralCode?.trim().toUpperCase();
+  if (name.length < 2) return fail('Enter your full name.');
+  if (!EMAIL_RE.test(email)) return fail('Enter a valid email address.');
+  if (input.gender !== 'male' && input.gender !== 'female') return fail('Choose male or female for your profile character.');
+  const state = getState();
+  if (state.users.some((u) => u.email.toLowerCase() === email)) return fail('An account already uses that email. Sign in instead.');
+  const referrer = code ? referrerFor(code) : undefined;
+  if (code && !referrer) return fail('That referral code isn’t valid. Check it, or leave the field empty.');
+  await sleep(NETWORK_DELAY);
+
+  const bonus = Math.max(0, state.settings.signupBonusUsd ?? 0);
+  const reward = Math.max(0, state.settings.referralRewardUsd ?? 0);
+  const user = newUserRecord({
+    id: uid('u_'),
+    name,
+    email,
+    usd: bonus,
+    gender: input.gender,
+    referredBy: referrer?.id,
+    referralCode: makeReferralCode(name, state.users.map((u) => u.referralCode)),
+  });
+  const first = name.split(' ')[0];
+  setState((s) =>
+    audit(
+      {
+        ...s,
+        session: { ...s.session, userId: user.id },
+        users: [...s.users, user],
+        transactions:
+          bonus > 0
+            ? [tx({ userId: user.id, type: 'bonus', title: 'Welcome bonus', detail: 'Free credit for joining Chain Wallet', usd: bonus, status: 'completed' }), ...s.transactions]
+            : s.transactions,
+        notifications: [
+          notify(
+            user.id,
+            `Welcome, ${first}`,
+            bonus > 0 ? `${formatUsd(bonus)} has been added to your wallet. Verify your identity to unlock withdrawals.` : 'Verify your identity to unlock withdrawals.',
+            'success',
+          ),
+          ...(referrer
+            ? [notify(referrer.id, `${first} joined with your code`, reward > 0 ? `You’ll get ${formatUsd(reward)} when they verify their identity.` : 'Thanks for spreading the word.', 'info')]
+            : []),
+          ...s.notifications,
+        ],
+      },
+      'User registered',
+      `${email}${referrer ? ` · referred by ${referrer.email}` : ''}${bonus > 0 ? ` · bonus ${formatUsd(bonus)}` : ''}`,
+    ),
+  );
+  return { ok: true, message: bonus > 0 ? `Welcome, ${first}! ${formatUsd(bonus)} is in your wallet.` : `Welcome, ${first}!` };
 }
 
 export async function signOut(): Promise<Result> {
@@ -110,6 +214,24 @@ export async function updateProfile(userId: string, data: { name: string; email:
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(data.email.trim())) return fail('Please enter a valid email address.');
   setState((s) => patchUser(s, userId, (u) => ({ ...u, name: data.name.trim(), email: data.email.trim(), phone: data.phone?.trim() || undefined })));
   return { ok: true, message: 'Personal information saved' };
+}
+
+/**
+ * Change the profile picture: `avatar` is an uploaded image (data URL) or null to go back
+ * to the character; `gender` switches which character is shown.
+ */
+export async function updateAvatar(userId: string, patch: { avatar?: string | null; gender?: Gender }): Promise<Result> {
+  if (patch.avatar && !/^data:image\/(png|jpeg|webp);base64,/.test(patch.avatar)) return fail('That file isn’t a supported image.');
+  if (patch.avatar && patch.avatar.length > 400_000) return fail('That image is too large. Try a smaller one.');
+  await sleep(300);
+  setState((s) =>
+    patchUser(s, userId, (u) => ({
+      ...u,
+      ...(patch.avatar !== undefined ? { avatar: patch.avatar ?? undefined } : {}),
+      ...(patch.gender ? { gender: patch.gender } : {}),
+    })),
+  );
+  return { ok: true, message: patch.avatar ? 'Profile photo updated' : patch.avatar === null ? 'Photo removed' : 'Profile character updated' };
 }
 
 export async function updatePrefs(userId: string, patch: Partial<UserPrefs>, message = 'Preferences saved'): Promise<Result> {
@@ -346,10 +468,10 @@ export async function reviewKyc(id: string, approve: boolean, note?: string): Pr
   const req = getState().kyc.find((k) => k.id === id);
   if (!req || req.status !== 'pending') return fail('Request is no longer pending.');
   await sleep(NETWORK_DELAY);
-  setState((s) =>
-    audit(
+  setState((s) => {
+    const next = audit(
       {
-        ...patchUser(s, req.userId, (u) => ({ ...u, kyc: approve ? 'verified' : 'rejected', name: approve ? u.name : u.name })),
+        ...patchUser(s, req.userId, (u) => ({ ...u, kyc: approve ? 'verified' : 'rejected' })),
         kyc: s.kyc.map((k) => (k.id === id ? { ...k, status: approve ? 'approved' : 'rejected', reviewedAt: Date.now(), note } : k)),
         notifications: [
           approve
@@ -360,8 +482,9 @@ export async function reviewKyc(id: string, approve: boolean, note?: string): Pr
       },
       approve ? 'KYC approved' : 'KYC rejected',
       req.fullName,
-    ),
-  );
+    );
+    return approve ? payReferralReward(next, req.userId) : next;
+  });
   return { ok: true, message: approve ? 'User verified' : 'Verification rejected' };
 }
 
@@ -467,6 +590,8 @@ export async function updateSettings(patch: Partial<Settings>): Promise<Result> 
   if (!(next.earnRatePct >= 0 && next.earnRatePct <= 100)) return fail('Interest must be between 0% and 100%.');
   if (!(next.earnPeriodDays >= 1 && next.earnPeriodDays <= 3650)) return fail('Duration must be between 1 and 3650 days.');
   if (!next.seasonLabel.trim()) return fail('Give the season a name.');
+  if (!(next.signupBonusUsd >= 0 && next.signupBonusUsd <= 1000)) return fail('Sign-up bonus must be between $0 and $1,000.');
+  if (!(next.referralRewardUsd >= 0 && next.referralRewardUsd <= 1000)) return fail('Referral reward must be between $0 and $1,000.');
   setState((s) => audit({ ...s, settings: next }, 'Settings updated', Object.keys(patch).join(', ')));
   return { ok: true, message: 'Settings saved' };
 }

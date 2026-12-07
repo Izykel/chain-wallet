@@ -14,6 +14,8 @@ const ICON: Record<Transaction['type'], IconName> = {
   redeem: 'earn',
   card_fee: 'creditCard',
   admin_credit: 'down',
+  bonus: 'gift',
+  referral: 'gift',
 };
 
 export function ActivityList({ items, limit }: { items: Transaction[]; limit?: number }) {

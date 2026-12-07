@@ -22,11 +22,13 @@ export function SettingsPanel() {
   const toast = useToast();
   const [card, setCard] = useState({ fee: String(settings.cardFee), promo: settings.cardPromoFree });
   const [earn, setEarn] = useState({ rate: String(settings.earnRatePct), days: String(settings.earnPeriodDays), season: settings.seasonLabel });
+  const [rewards, setRewards] = useState({ bonus: String(settings.signupBonusUsd ?? 0), referral: String(settings.referralRewardUsd ?? 0) });
   const [limits, setLimits] = useState({ minW: String(settings.minWithdrawalUsd), swapFee: String(settings.swapFeePct) });
 
   useEffect(() => {
     setCard({ fee: String(settings.cardFee), promo: settings.cardPromoFree });
     setEarn({ rate: String(settings.earnRatePct), days: String(settings.earnPeriodDays), season: settings.seasonLabel });
+    setRewards({ bonus: String(settings.signupBonusUsd ?? 0), referral: String(settings.referralRewardUsd ?? 0) });
     setLimits({ minW: String(settings.minWithdrawalUsd), swapFee: String(settings.swapFeePct) });
   }, [settings]);
 
@@ -61,6 +63,15 @@ export function SettingsPanel() {
         <p className="t-caption muted">{rate > 0 && days > 0 ? `≈ ${annualised(rate, days).toFixed(2)}% per year. ` : ''}Applies to new investments; existing positions keep their locked terms.</p>
         <Button loading={pending === 'earn'} onClick={() => run('earn', () => updateSettings({ earnRatePct: rate, earnPeriodDays: Math.round(days), seasonLabel: earn.season }))}>
           Save earn settings
+        </Button>
+      </section>
+
+      <section className="panel stack-16">
+        <h2 className="t-section">Rewards</h2>
+        <TextField label="Sign-up bonus (USD)" inputMode="decimal" value={rewards.bonus} onChange={(e) => setRewards({ ...rewards, bonus: e.target.value })} hint="Free balance every new account gets. 0 turns it off." />
+        <TextField label="Referral reward (USD)" inputMode="decimal" value={rewards.referral} onChange={(e) => setRewards({ ...rewards, referral: e.target.value })} hint="Paid to the referrer once their friend is verified. 0 turns it off." />
+        <Button loading={pending === 'rewards'} onClick={() => run('rewards', () => updateSettings({ signupBonusUsd: parseAmount(rewards.bonus), referralRewardUsd: parseAmount(rewards.referral) }))}>
+          Save rewards
         </Button>
       </section>
 

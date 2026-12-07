@@ -7,6 +7,7 @@ export type KycStatus = 'unverified' | 'pending' | 'verified' | 'rejected';
 export type AccountStatus = 'active' | 'suspended';
 export type ReviewStatus = 'pending' | 'approved' | 'rejected';
 export type CardStatus = 'inactive' | 'pending' | 'active';
+export type Gender = 'male' | 'female';
 
 /** `usd` for the fiat cash balance, otherwise a CoinGecko coin id (e.g. "bitcoin"). */
 export type AssetId = string;
@@ -40,7 +41,10 @@ export interface User {
   name: string;
   email: string;
   phone?: string;
+  /** 'portrait' (seeded demo photo) or an uploaded image as a data URL. Empty = character/initials. */
   avatar?: string;
+  /** Picks the default male or female character avatar. */
+  gender?: Gender;
   joinedAt: number;
   status: AccountStatus;
   suspendReason?: string;
@@ -51,6 +55,12 @@ export interface User {
   card: CardInfo;
   prefs: UserPrefs;
   connectedWallet?: string;
+  /** Code friends enter at sign-up. */
+  referralCode: string;
+  /** Id of the user whose code this user signed up with. */
+  referredBy?: string;
+  /** When the referrer was paid for this user (paid once, after this user is verified). */
+  referralRewardedAt?: number;
 }
 
 export type DepositMethod = 'card' | 'crypto' | 'wallet' | 'admin';
@@ -126,7 +136,9 @@ export type TxType =
   | 'invest'
   | 'redeem'
   | 'card_fee'
-  | 'admin_credit';
+  | 'admin_credit'
+  | 'bonus'
+  | 'referral';
 
 export interface Transaction {
   id: string;
@@ -158,6 +170,10 @@ export interface Settings {
   seasonLabel: string;
   minWithdrawalUsd: number;
   swapFeePct: number;
+  /** Free balance credited to every new account. */
+  signupBonusUsd: number;
+  /** Paid to the referrer once their friend's identity is verified. */
+  referralRewardUsd: number;
   /** Admin overrides for deposit addresses, keyed by coin id. Missing = use the .env default. */
   depositAddresses?: Record<string, string>;
 }

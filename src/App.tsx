@@ -16,18 +16,22 @@ const Markets = lazy(() => import('./pages/Markets'));
 const Activity = lazy(() => import('./pages/Activity'));
 const Admin = lazy(() => import('./pages/Admin'));
 const SignIn = lazy(() => import('./pages/SignIn'));
+const Register = lazy(() => import('./pages/Register'));
+const Refer = lazy(() => import('./pages/Refer'));
 const NotFound = lazy(() => import('./pages/NotFound'));
 
-function SignInRoute() {
+/** Sign-in and sign-up are only for signed-out visitors. */
+function GuestRoute({ children }: { children: JSX.Element }) {
   const user = useCurrentUser();
-  return user ? <Navigate to="/" replace /> : <SignIn />;
+  return user ? <Navigate to="/" replace /> : children;
 }
 
 export default function App() {
   return (
     <Suspense fallback={<PageLoader />}>
       <Routes>
-        <Route path="/signin" element={<SignInRoute />} />
+        <Route path="/signin" element={<GuestRoute><SignIn /></GuestRoute>} />
+        <Route path="/register" element={<GuestRoute><Register /></GuestRoute>} />
         <Route path="/admin" element={<Admin />} />
         <Route element={<AppLayout />}>
           <Route index element={<Home />} />
@@ -40,6 +44,7 @@ export default function App() {
           <Route path="verify" element={<Verify />} />
           <Route path="markets" element={<Markets />} />
           <Route path="activity" element={<Activity />} />
+          <Route path="refer" element={<Refer />} />
         </Route>
         <Route path="*" element={<NotFound />} />
       </Routes>

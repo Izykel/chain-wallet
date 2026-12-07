@@ -4,7 +4,7 @@
  * when a server is available — UI components only talk to actions and selectors.
  */
 import type { AppState } from '../types';
-import { createSeed } from './seed';
+import { createSeed, makeReferralCode } from './seed';
 
 const STORAGE_KEY = 'chain-wallet:state:v1';
 type Listener = () => void;
@@ -13,8 +13,13 @@ function load(): AppState {
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
     if (raw) {
-      const migrated = migrate(JSON.parse(raw));
-      if (migrated) return migrated;
+      const parsed = JSON.parse(raw) as AppState;
+      const migrated = migrate(parsed);
+      if (migrated) {
+        // Save upgrades straight away so generated values (e.g. referral codes) stay stable.
+        if (migrated.version !== parsed.version) localStorage.setItem(STORAGE_KEY, JSON.stringify(migrated));
+        return migrated;
+      }
     }
   } catch {
     /* corrupted storage — fall through to seed */
@@ -31,7 +36,28 @@ function migrate(parsed: AppState | null): AppState | null {
     const seedStocks = Object.fromEntries(createSeed().users.map((u) => [u.id, u.stocks]));
     s = { ...s, version: 2, users: s.users.map((u) => ({ ...u, stocks: u.stocks ?? seedStocks[u.id] ?? {} })) };
   }
-  return s.version === 2 ? s : null;
+  if (s.version === 2) {
+    // v3 adds referrals and the sign-up bonus.
+    const seed = createSeed();
+    const seedUser = Object.fromEntries(seed.users.map((u) => [u.id, u]));
+    const taken: string[] = [];
+    s = {
+      ...s,
+      version: 3,
+      settings: { ...s.settings, signupBonusUsd: s.settings.signupBonusUsd ?? 10, referralRewardUsd: s.settings.referralRewardUsd ?? 5 },
+      users: s.users.map((u) => {
+        const code = u.referralCode ?? seedUser[u.id]?.referralCode ?? makeReferralCode(u.name, taken);
+        taken.push(code);
+        return { ...u, referralCode: code, referredBy: u.referredBy ?? seedUser[u.id]?.referredBy };
+      }),
+    };
+  }
+  if (s.version === 3) {
+    // v4 adds gender for the default character avatar; fill it in for the seeded demo users.
+    const seedGender = Object.fromEntries(createSeed().users.map((u) => [u.id, u.gender]));
+    s = { ...s, version: 4, users: s.users.map((u) => ({ ...u, gender: u.gender ?? seedGender[u.id] })) };
+  }
+  return s.version === 4 ? s : null;
 }
 
 let state: AppState = load();

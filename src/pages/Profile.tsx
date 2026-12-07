@@ -6,6 +6,7 @@ import { SelectField, TextField, Toggle } from '../components/Field';
 import { Icon } from '../components/Icon';
 import { Modal } from '../components/Modal';
 import { PageHeader } from '../components/PageHeader';
+import { ProfilePhotoEditor } from '../components/ProfilePhotoEditor';
 import { SettingRow } from '../components/SettingRow';
 import { StatusBadge } from '../components/StatusBadge';
 import { signOut, updatePrefs, updateProfile } from '../lib/actions';
@@ -51,7 +52,12 @@ export default function Profile() {
       <div className="grid-2">
         <div>
           <div className="identity">
-            <Avatar user={user} size={64} />
+            <button className="avatar-btn" onClick={() => setSheet('personal')} aria-label="Change profile picture">
+              <Avatar user={user} size={64} />
+              <span className="avatar-btn__badge" aria-hidden>
+                <Icon name="upload" size={12} />
+              </span>
+            </button>
             <div>
               <p className="t-heading">{user.name}</p>
               {user.kyc === 'verified' ? (
@@ -70,6 +76,7 @@ export default function Profile() {
             <SettingRow icon="profile" label="Personal information" onClick={() => setSheet('personal')} />
             <SettingRow icon="shield" label="Security & privacy" onClick={() => setSheet('security')} />
             <SettingRow icon="bell" label="Notifications" onClick={() => setSheet('notifications')} />
+            <SettingRow icon="gift" label="Refer & earn" onClick={() => navigate('/refer')} />
           </div>
         </div>
 
@@ -99,7 +106,8 @@ export default function Profile() {
           </Button>
         }
       >
-        <form className="stack-16" onSubmit={(e) => e.preventDefault()}>
+        <ProfilePhotoEditor user={user} />
+        <form className="stack-16 mt-20" onSubmit={(e) => e.preventDefault()}>
           <TextField label="Display name" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} autoComplete="name" />
           <TextField label="Email" type="email" value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} autoComplete="email" />
           <TextField label="Phone (optional)" type="tel" value={form.phone} onChange={(e) => setForm({ ...form, phone: e.target.value })} autoComplete="tel" />
