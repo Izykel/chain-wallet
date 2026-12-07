@@ -1,0 +1,525 @@
+/**
+ * All state mutations live here. Each action is async and returns a Result so the UI can
+ * show a spinner and a toast. Replace the bodies with API calls when a backend exists.
+ */
+import type {
+  AppNotification,
+  AppState,
+  AssetId,
+  Broadcast,
+  BroadcastAudience,
+  Deposit,
+  DepositMethod,
+  DocType,
+  KycRequest,
+  Result,
+  Settings,
+  Transaction,
+  User,
+  UserPrefs,
+  Withdrawal,
+} from '../types';
+import { DEPOSIT_COIN_IDS, coinMeta } from './coins';
+import { positionValue } from './earn';
+import { roundCoin, roundUsd, sleep, uid } from './format';
+import { DEFAULT_DEPOSIT_ADDRESSES, isPlausibleAddress, simulatePayout } from './hotWallet';
+import { getState, setState } from './store';
+
+const NETWORK_DELAY = 650;
+const fail = (error: string): Result => ({ ok: false, error });
+
+// ---------------------------------------------------------------- helpers
+
+function findUser(s: AppState, id: string | null | undefined): User | undefined {
+  return s.users.find((u) => u.id === id);
+}
+
+function patchUser(s: AppState, id: string, fn: (u: User) => User): AppState {
+  return { ...s, users: s.users.map((u) => (u.id === id ? fn(u) : u)) };
+}
+
+function tx(t: Omit<Transaction, 'id' | 'createdAt'> & { createdAt?: number }): Transaction {
+  return { id: uid('t_'), createdAt: Date.now(), ...t };
+}
+
+function notify(userId: string, title: string, body: string, tone: AppNotification['tone'] = 'info'): AppNotification {
+  return { id: uid('n_'), userId, title, body, tone, read: false, createdAt: Date.now() };
+}
+
+function audit(s: AppState, action: string, target: string): AppState {
+  return { ...s, audit: [{ id: uid('a_'), at: Date.now(), action, target }, ...s.audit].slice(0, 200) };
+}
+
+function assetLabel(asset: AssetId): string {
+  return asset === 'usd' ? 'USD' : coinMeta(asset)?.symbol ?? asset.toUpperCase();
+}
+
+function balanceOf(u: User, asset: AssetId): number {
+  return asset === 'usd' ? u.usd : u.holdings[asset] ?? 0;
+}
+
+function adjust(u: User, asset: AssetId, delta: number): User {
+  if (asset === 'usd') return { ...u, usd: roundUsd(u.usd + delta) };
+  const next = roundCoin((u.holdings[asset] ?? 0) + delta);
+  const holdings = { ...u.holdings };
+  if (next <= 0) delete holdings[asset];
+  else holdings[asset] = next;
+  return { ...u, holdings };
+}
+
+function activeUser(userId: string): { user?: User; error?: string } {
+  const user = findUser(getState(), userId);
+  if (!user) return { error: 'Account not found. Please sign in again.' };
+  if (user.status === 'suspended') return { error: 'This account is suspended. Contact support to resolve it.' };
+  return { user };
+}
+
+// ---------------------------------------------------------------- session
+
+export async function signIn(userId: string): Promise<Result> {
+  await sleep(400);
+  const user = findUser(getState(), userId);
+  if (!user) return fail('Account not found.');
+  setState((s) => ({ ...s, session: { ...s.session, userId } }));
+  return { ok: true, message: `Welcome back, ${user.name.split(' ')[0]}` };
+}
+
+export async function signOut(): Promise<Result> {
+  await sleep(300);
+  setState((s) => ({ ...s, session: { userId: null, adminUnlocked: false } }));
+  return { ok: true, message: 'Signed out' };
+}
+
+export async function unlockAdmin(passcode: string): Promise<Result> {
+  await sleep(500);
+  const expected = import.meta.env.VITE_ADMIN_PASSCODE || 'admin';
+  if (passcode !== expected) return fail('Incorrect admin passcode.');
+  setState((s) => ({ ...s, session: { ...s.session, adminUnlocked: true } }));
+  return { ok: true, message: 'Admin console unlocked' };
+}
+
+export function lockAdmin(): void {
+  setState((s) => ({ ...s, session: { ...s.session, adminUnlocked: false } }));
+}
+
+// ---------------------------------------------------------------- profile
+
+export async function updateProfile(userId: string, data: { name: string; email: string; phone?: string }): Promise<Result> {
+  await sleep(NETWORK_DELAY);
+  if (data.name.trim().length < 2) return fail('Please enter your name.');
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(data.email.trim())) return fail('Please enter a valid email address.');
+  setState((s) => patchUser(s, userId, (u) => ({ ...u, name: data.name.trim(), email: data.email.trim(), phone: data.phone?.trim() || undefined })));
+  return { ok: true, message: 'Personal information saved' };
+}
+
+export async function updatePrefs(userId: string, patch: Partial<UserPrefs>, message = 'Preferences saved'): Promise<Result> {
+  await sleep(300);
+  setState((s) => patchUser(s, userId, (u) => ({ ...u, prefs: { ...u.prefs, ...patch } })));
+  return { ok: true, message };
+}
+
+export function markNotificationsRead(userId: string): void {
+  setState((s) => ({ ...s, notifications: s.notifications.map((n) => (n.userId === userId ? { ...n, read: true } : n)) }));
+}
+
+export async function connectWallet(userId: string, address: string | undefined): Promise<Result> {
+  setState((s) => patchUser(s, userId, (u) => ({ ...u, connectedWallet: address })));
+  return { ok: true, message: address ? 'Wallet connected' : 'Wallet disconnected' };
+}
+
+// ---------------------------------------------------------------- verification (KYC)
+
+export interface KycInput {
+  fullName: string;
+  dob: string;
+  country: string;
+  address: string;
+  docType: DocType;
+  docNumber: string;
+  docFileName: string;
+  selfieFileName?: string;
+}
+
+export async function submitKyc(userId: string, input: KycInput): Promise<Result> {
+  const { user, error } = activeUser(userId);
+  if (!user) return fail(error!);
+  if (user.kyc === 'verified') return fail('Your identity is already verified.');
+  if (user.kyc === 'pending') return fail('Your verification is already under review.');
+  await sleep(900);
+  const req: KycRequest = { id: uid('k_'), userId, ...input, status: 'pending', createdAt: Date.now() };
+  setState((s) => ({
+    ...patchUser(s, userId, (u) => ({ ...u, kyc: 'pending' })),
+    kyc: [req, ...s.kyc],
+    notifications: [notify(userId, 'Verification submitted', 'We’re reviewing your documents. This usually takes under 24 hours.'), ...s.notifications],
+  }));
+  return { ok: true, message: 'Verification submitted for review' };
+}
+
+// ---------------------------------------------------------------- deposits
+
+export interface DepositInput {
+  method: DepositMethod;
+  asset: AssetId;
+  amount: number;
+  usdValue: number;
+  reference?: string;
+  network?: string;
+}
+
+export async function requestDeposit(userId: string, input: DepositInput): Promise<Result<Deposit>> {
+  const { user, error } = activeUser(userId);
+  if (!user) return { ok: false, error: error! };
+  if (!(input.amount > 0)) return { ok: false, error: 'Enter an amount greater than zero.' };
+  if (input.method === 'card' && input.amount < 5) return { ok: false, error: 'Minimum card deposit is $5.' };
+  await sleep(NETWORK_DELAY + 300);
+  const dep: Deposit = { id: uid('d_'), userId, status: 'pending', createdAt: Date.now(), ...input };
+  const label = input.method === 'card' ? 'Bank card' : input.method === 'wallet' ? 'Connected wallet' : 'Crypto transfer';
+  setState((s) => ({
+    ...s,
+    deposits: [dep, ...s.deposits],
+    transactions: [
+      tx({ userId, type: 'deposit', title: `Deposit · ${label}`, detail: `${input.asset === 'usd' ? '' : `${input.amount} ${assetLabel(input.asset)} · `}Awaiting admin approval`, usd: input.usdValue, status: 'pending', refId: dep.id }),
+      ...s.transactions,
+    ],
+  }));
+  return { ok: true, data: dep, message: 'Deposit submitted — it will be credited after approval' };
+}
+
+// ---------------------------------------------------------------- withdrawals & sends
+
+export interface WithdrawalInput {
+  asset: AssetId;
+  amount: number;
+  usdValue: number;
+  destination: string;
+  kind: 'bank' | 'crypto';
+  network?: string;
+}
+
+export async function requestWithdrawal(userId: string, input: WithdrawalInput): Promise<Result<Withdrawal>> {
+  const { user, error } = activeUser(userId);
+  if (!user) return { ok: false, error: error! };
+  if (user.kyc !== 'verified') return { ok: false, error: 'Verify your identity before withdrawing.' };
+  if (!(input.amount > 0)) return { ok: false, error: 'Enter an amount greater than zero.' };
+  const { minWithdrawalUsd } = getState().settings;
+  if (input.usdValue < minWithdrawalUsd) return { ok: false, error: `Minimum withdrawal is $${minWithdrawalUsd}.` };
+  if (input.amount > balanceOf(user, input.asset) + 1e-9) return { ok: false, error: 'Insufficient balance.' };
+  if (!input.destination.trim()) return { ok: false, error: 'Add a destination.' };
+  await sleep(NETWORK_DELAY + 300);
+  const w: Withdrawal = { id: uid('w_'), userId, status: 'pending', createdAt: Date.now(), ...input, destination: input.destination.trim() };
+  setState((s) => ({
+    // Funds are held (debited) while the request is reviewed; a rejection refunds them.
+    ...patchUser(s, userId, (u) => adjust(u, input.asset, -input.amount)),
+    withdrawals: [w, ...s.withdrawals],
+    transactions: [
+      tx({ userId, type: input.kind === 'crypto' ? 'send' : 'withdrawal', title: input.kind === 'crypto' ? `Send ${assetLabel(input.asset)}` : 'Withdrawal to bank', detail: 'Pending admin approval', usd: -input.usdValue, status: 'pending', refId: w.id }),
+      ...s.transactions,
+    ],
+  }));
+  return { ok: true, data: w, message: 'Request submitted — funds are on hold pending approval' };
+}
+
+// ---------------------------------------------------------------- swap
+
+export async function swapAssets(userId: string, from: AssetId, to: AssetId, amountFrom: number, prices: Record<string, number>): Promise<Result> {
+  const { user, error } = activeUser(userId);
+  if (!user) return fail(error!);
+  if (from === to) return fail('Choose two different assets.');
+  if (!(amountFrom > 0)) return fail('Enter an amount greater than zero.');
+  if (amountFrom > balanceOf(user, from) + 1e-9) return fail(`Insufficient ${assetLabel(from)} balance.`);
+  const pFrom = from === 'usd' ? 1 : prices[from];
+  const pTo = to === 'usd' ? 1 : prices[to];
+  if (!pFrom || !pTo) return fail('Live price unavailable — try again in a moment.');
+  const fee = getState().settings.swapFeePct / 100;
+  const usd = amountFrom * pFrom;
+  const amountTo = (usd * (1 - fee)) / pTo;
+  await sleep(NETWORK_DELAY + 200);
+  setState((s) => ({
+    ...patchUser(s, userId, (u) => adjust(adjust(u, from, -amountFrom), to, amountTo)),
+    transactions: [
+      tx({ userId, type: 'swap', title: `Swap ${assetLabel(from)} → ${assetLabel(to)}`, detail: `${roundCoin(amountTo)} ${assetLabel(to)} received`, usd: -usd * fee, status: 'completed' }),
+      ...s.transactions,
+    ],
+  }));
+  return { ok: true, message: `Swapped to ${roundCoin(amountTo)} ${assetLabel(to)}` };
+}
+
+// ---------------------------------------------------------------- earn
+
+export async function invest(userId: string, amount: number): Promise<Result> {
+  const { user, error } = activeUser(userId);
+  if (!user) return fail(error!);
+  if (!(amount > 0)) return fail('Enter an amount greater than zero.');
+  if (amount > user.usd + 1e-9) return fail('Amount is more than your wallet balance.');
+  const { earnRatePct, earnPeriodDays, seasonLabel } = getState().settings;
+  await sleep(NETWORK_DELAY);
+  const principal = roundUsd(amount);
+  setState((s) => ({
+    ...patchUser(s, userId, (u) => adjust(u, 'usd', -principal)),
+    investments: [{ id: uid('i_'), userId, principal, ratePct: earnRatePct, periodDays: earnPeriodDays, season: seasonLabel, startedAt: Date.now(), status: 'active' }, ...s.investments],
+    transactions: [tx({ userId, type: 'invest', title: 'Invested in Earn', detail: `${earnRatePct}% every ${earnPeriodDays} days`, usd: 0, status: 'completed' }), ...s.transactions],
+  }));
+  return { ok: true, message: `Invested $${principal.toLocaleString()} — earning ${earnRatePct}% every ${earnPeriodDays} days` };
+}
+
+/** Withdraw `amount` (or everything when omitted) from a position back to the wallet balance. */
+export async function redeem(userId: string, investmentId: string, amount?: number): Promise<Result> {
+  const { user, error } = activeUser(userId);
+  if (!user) return fail(error!);
+  const inv = getState().investments.find((i) => i.id === investmentId && i.userId === userId && i.status === 'active');
+  if (!inv) return fail('Investment not found.');
+  await sleep(NETWORK_DELAY);
+  const now = Date.now();
+  const value = positionValue(inv, now);
+  const take = amount === undefined ? value : Math.min(amount, value);
+  if (!(take > 0)) return fail('Enter an amount greater than zero.');
+  const full = value - take < 0.01;
+  const paid = roundUsd(full ? value : take);
+  setState((s) => ({
+    ...patchUser(s, userId, (u) => adjust(u, 'usd', paid)),
+    investments: s.investments.map((i) =>
+      i.id !== investmentId
+        ? i
+        : full
+          ? { ...i, status: 'closed', closedAt: now, payout: paid }
+          : // Crystallise accrued interest into the remaining principal and keep the locked terms.
+            { ...i, principal: roundUsd(value - take), startedAt: now },
+    ),
+    transactions: [tx({ userId, type: 'redeem', title: 'Withdrawn from Earn', detail: full ? 'Position closed' : 'Partial withdrawal', usd: 0, status: 'completed' }), ...s.transactions],
+  }));
+  return { ok: true, message: `$${paid.toLocaleString(undefined, { minimumFractionDigits: 2 })} returned to your wallet` };
+}
+
+// ---------------------------------------------------------------- card
+
+export const CARD_SETTLEMENT_MS = 4000;
+
+export function cardFee(settings: Settings): number {
+  return settings.cardPromoFree ? 0 : settings.cardFee;
+}
+
+export async function payCardActivation(userId: string): Promise<Result> {
+  const { user, error } = activeUser(userId);
+  if (!user) return fail(error!);
+  if (user.card.status !== 'inactive') return fail('Card activation is already in progress.');
+  const fee = cardFee(getState().settings);
+  if (fee > user.usd) return fail(`You need at least $${fee.toFixed(2)} in your wallet. Add balance first.`);
+  await sleep(NETWORK_DELAY);
+  setState((s) => ({
+    ...patchUser(s, userId, (u) => ({ ...adjust(u, 'usd', -fee), card: { ...u.card, status: 'pending', pendingSince: Date.now(), feePaid: fee } })),
+    transactions: [tx({ userId, type: 'card_fee', title: 'Card activation', detail: fee === 0 ? 'Free — promo' : 'One-time fee', usd: -fee, status: 'pending' }), ...s.transactions],
+  }));
+  return { ok: true, message: fee === 0 ? 'Promo applied — activating your card' : `Paid $${fee.toFixed(2)} — confirming payment` };
+}
+
+/** Called once the payment processor confirms (simulated by a timer in the Card page). */
+export function finalizeCardActivation(userId: string): boolean {
+  const user = findUser(getState(), userId);
+  if (!user || user.card.status !== 'pending') return false;
+  setState((s) => ({
+    ...patchUser(s, userId, (u) => ({ ...u, card: { ...u.card, status: 'active', activatedAt: Date.now(), pendingSince: undefined } })),
+    transactions: s.transactions.map((t) => (t.userId === userId && t.type === 'card_fee' && t.status === 'pending' ? { ...t, status: 'completed' } : t)),
+    notifications: [notify(userId, 'Your card is active', 'Your Chain Wallet virtual card is ready to use.', 'success'), ...s.notifications],
+  }));
+  return true;
+}
+
+export async function setCardFrozen(userId: string, frozen: boolean): Promise<Result> {
+  const { user, error } = activeUser(userId);
+  if (!user) return fail(error!);
+  if (user.card.status !== 'active') return fail('Activate your card first.');
+  await sleep(450);
+  setState((s) => patchUser(s, userId, (u) => ({ ...u, card: { ...u.card, frozen } })));
+  return { ok: true, message: frozen ? 'Card frozen' : 'Card unfrozen' };
+}
+
+export async function updateCardSettings(userId: string, patch: { spendLimit: number; onlinePayments: boolean }): Promise<Result> {
+  await sleep(NETWORK_DELAY);
+  if (!(patch.spendLimit >= 50 && patch.spendLimit <= 50_000)) return fail('Spending limit must be between $50 and $50,000.');
+  setState((s) => patchUser(s, userId, (u) => ({ ...u, card: { ...u.card, ...patch } })));
+  return { ok: true, message: 'Card settings saved' };
+}
+
+// ================================================================ ADMIN
+
+export async function reviewKyc(id: string, approve: boolean, note?: string): Promise<Result> {
+  const req = getState().kyc.find((k) => k.id === id);
+  if (!req || req.status !== 'pending') return fail('Request is no longer pending.');
+  await sleep(NETWORK_DELAY);
+  setState((s) =>
+    audit(
+      {
+        ...patchUser(s, req.userId, (u) => ({ ...u, kyc: approve ? 'verified' : 'rejected', name: approve ? u.name : u.name })),
+        kyc: s.kyc.map((k) => (k.id === id ? { ...k, status: approve ? 'approved' : 'rejected', reviewedAt: Date.now(), note } : k)),
+        notifications: [
+          approve
+            ? notify(req.userId, 'Identity verified', 'You can now withdraw funds and send crypto.', 'success')
+            : notify(req.userId, 'Verification rejected', note || 'Please resubmit clearer documents.', 'error'),
+          ...s.notifications,
+        ],
+      },
+      approve ? 'KYC approved' : 'KYC rejected',
+      req.fullName,
+    ),
+  );
+  return { ok: true, message: approve ? 'User verified' : 'Verification rejected' };
+}
+
+export async function reviewDeposit(id: string, approve: boolean, note?: string): Promise<Result> {
+  const dep = getState().deposits.find((d) => d.id === id);
+  if (!dep || dep.status !== 'pending') return fail('Deposit is no longer pending.');
+  await sleep(NETWORK_DELAY);
+  setState((s) => {
+    let next: AppState = {
+      ...s,
+      deposits: s.deposits.map((d) => (d.id === id ? { ...d, status: approve ? 'approved' : 'rejected', reviewedAt: Date.now(), note } : d)),
+      transactions: s.transactions.map((t) =>
+        t.refId === id ? { ...t, status: approve ? 'completed' : 'failed', detail: approve ? 'Credited to your wallet' : note || 'Deposit rejected' } : t,
+      ),
+      notifications: [
+        approve
+          ? notify(dep.userId, 'Deposit credited', `${dep.amount} ${assetLabel(dep.asset)} has been added to your balance.`, 'success')
+          : notify(dep.userId, 'Deposit rejected', note || 'We could not confirm this deposit.', 'error'),
+        ...s.notifications,
+      ],
+    };
+    if (approve) next = patchUser(next, dep.userId, (u) => adjust(u, dep.asset, dep.amount));
+    return audit(next, approve ? 'Deposit approved' : 'Deposit rejected', `${dep.amount} ${assetLabel(dep.asset)} · ${dep.id}`);
+  });
+  return { ok: true, message: approve ? 'Deposit approved and balance credited' : 'Deposit rejected' };
+}
+
+export async function reviewWithdrawal(id: string, approve: boolean, note?: string): Promise<Result> {
+  const w = getState().withdrawals.find((x) => x.id === id);
+  if (!w || w.status !== 'pending') return fail('Withdrawal is no longer pending.');
+  await sleep(NETWORK_DELAY + 300);
+  const payoutRef = approve ? simulatePayout(w.kind) : undefined;
+  setState((s) => {
+    let next: AppState = {
+      ...s,
+      withdrawals: s.withdrawals.map((x) => (x.id === id ? { ...x, status: approve ? 'approved' : 'rejected', reviewedAt: Date.now(), payoutRef, note } : x)),
+      transactions: s.transactions.map((t) =>
+        t.refId === id ? { ...t, status: approve ? 'completed' : 'failed', detail: approve ? 'Paid out' : `Refunded · ${note || 'Rejected'}` } : t,
+      ),
+      notifications: [
+        approve
+          ? notify(w.userId, 'Withdrawal paid', `${w.amount} ${assetLabel(w.asset)} is on its way.`, 'success')
+          : notify(w.userId, 'Withdrawal rejected', `Funds were returned to your balance. ${note ?? ''}`.trim(), 'error'),
+        ...s.notifications,
+      ],
+    };
+    if (!approve) next = patchUser(next, w.userId, (u) => adjust(u, w.asset, w.amount)); // release hold
+    return audit(next, approve ? 'Withdrawal approved' : 'Withdrawal rejected', `${w.amount} ${assetLabel(w.asset)} · ${w.id}`);
+  });
+  return { ok: true, message: approve ? 'Withdrawal approved — payout sent' : 'Withdrawal rejected and funds refunded' };
+}
+
+export async function setUserSuspended(userId: string, suspended: boolean, reason?: string): Promise<Result> {
+  const user = findUser(getState(), userId);
+  if (!user) return fail('User not found.');
+  if (suspended && !reason?.trim()) return fail('Add a reason for the suspension.');
+  await sleep(NETWORK_DELAY);
+  setState((s) =>
+    audit(
+      {
+        ...patchUser(s, userId, (u) => ({ ...u, status: suspended ? 'suspended' : 'active', suspendReason: suspended ? reason?.trim() : undefined })),
+        notifications: [
+          suspended
+            ? notify(userId, 'Account suspended', reason?.trim() || 'Contact support for details.', 'error')
+            : notify(userId, 'Account restored', 'Your account is active again.', 'success'),
+          ...s.notifications,
+        ],
+      },
+      suspended ? 'User suspended' : 'User reinstated',
+      user.email,
+    ),
+  );
+  return { ok: true, message: suspended ? `${user.name} suspended` : `${user.name} reinstated` };
+}
+
+/** Manual credit, e.g. for an off-platform bank transfer the admin has confirmed. */
+export async function creditUser(userId: string, asset: AssetId, amount: number, usdValue: number, note: string): Promise<Result> {
+  const user = findUser(getState(), userId);
+  if (!user) return fail('User not found.');
+  if (!(amount > 0)) return fail('Enter an amount greater than zero.');
+  if (!note.trim()) return fail('Add a reference note for the audit log.');
+  await sleep(NETWORK_DELAY);
+  const dep: Deposit = { id: uid('d_'), userId, method: 'admin', asset, amount, usdValue, reference: note.trim(), status: 'approved', createdAt: Date.now(), reviewedAt: Date.now() };
+  setState((s) =>
+    audit(
+      {
+        ...patchUser(s, userId, (u) => adjust(u, asset, amount)),
+        deposits: [dep, ...s.deposits],
+        transactions: [tx({ userId, type: 'admin_credit', title: 'Balance added', detail: note.trim(), usd: usdValue, status: 'completed', refId: dep.id }), ...s.transactions],
+        notifications: [notify(userId, 'Balance added', `${amount} ${assetLabel(asset)} was credited to your account.`, 'success'), ...s.notifications],
+      },
+      'Manual credit',
+      `${amount} ${assetLabel(asset)} → ${user.email}`,
+    ),
+  );
+  return { ok: true, message: `Credited ${amount} ${assetLabel(asset)} to ${user.name}` };
+}
+
+export async function updateSettings(patch: Partial<Settings>): Promise<Result> {
+  await sleep(NETWORK_DELAY);
+  const next = { ...getState().settings, ...patch };
+  if (!(next.cardFee >= 0)) return fail('Card fee cannot be negative.');
+  if (!(next.earnRatePct >= 0 && next.earnRatePct <= 100)) return fail('Interest must be between 0% and 100%.');
+  if (!(next.earnPeriodDays >= 1 && next.earnPeriodDays <= 3650)) return fail('Duration must be between 1 and 3650 days.');
+  if (!next.seasonLabel.trim()) return fail('Give the season a name.');
+  setState((s) => audit({ ...s, settings: next }, 'Settings updated', Object.keys(patch).join(', ')));
+  return { ok: true, message: 'Settings saved' };
+}
+
+/** Send an in-app notification to every user, a chosen group, or one user. */
+export async function sendBroadcast(input: { audience: BroadcastAudience; userIds: string[]; title: string; body: string; tone: AppNotification['tone'] }): Promise<Result> {
+  const title = input.title.trim();
+  const body = input.body.trim();
+  if (!title) return fail('Add a title.');
+  if (title.length > 80) return fail('Keep the title under 80 characters.');
+  if (!body) return fail('Write a message.');
+  if (body.length > 500) return fail('Keep the message under 500 characters.');
+  const users = getState().users;
+  const ids = input.audience === 'all' ? users.map((u) => u.id) : [...new Set(input.userIds)].filter((id) => users.some((u) => u.id === id));
+  if (input.audience === 'individual' && ids.length !== 1) return fail('Choose a user.');
+  if (!ids.length) return fail('Choose at least one user.');
+  await sleep(NETWORK_DELAY);
+  const b: Broadcast = { id: uid('b_'), audience: input.audience, userIds: ids, title, body, tone: input.tone, sentAt: Date.now() };
+  setState((s) =>
+    audit(
+      {
+        ...s,
+        notifications: [...ids.map((id) => notify(id, title, body, input.tone)), ...s.notifications],
+        broadcasts: [b, ...(s.broadcasts ?? [])].slice(0, 100),
+      },
+      'Notification sent',
+      `"${title}" → ${input.audience === 'all' ? 'all users' : `${ids.length} user${ids.length === 1 ? '' : 's'}`}`,
+    ),
+  );
+  const who = ids.length === 1 ? users.find((u) => u.id === ids[0])?.name ?? '1 user' : `${ids.length} users`;
+  return { ok: true, message: `Notification sent to ${who}` };
+}
+
+/** Replace the deposit addresses users are shown (Receive + Add Balance). Format-checked per network. */
+export async function updateDepositAddresses(next: Record<string, string>): Promise<Result> {
+  const current = getState().settings.depositAddresses ?? {};
+  const clean: Record<string, string> = {};
+  for (const id of DEPOSIT_COIN_IDS) {
+    const addr = (next[id] ?? '').trim();
+    const meta = coinMeta(id)!;
+    if (!addr) return fail(`Enter a ${meta.symbol} deposit address.`);
+    if (!isPlausibleAddress(id, addr)) return fail(`The ${meta.symbol} address doesn’t look like a valid ${meta.network} address.`);
+    clean[id] = addr;
+  }
+  const changed = DEPOSIT_COIN_IDS.filter((id) => clean[id] !== (current[id] ?? DEFAULT_DEPOSIT_ADDRESSES[id]));
+  if (!changed.length) return fail('No addresses changed.');
+  await sleep(NETWORK_DELAY);
+  setState((s) =>
+    audit(
+      { ...s, settings: { ...s.settings, depositAddresses: clean } },
+      'Deposit addresses changed',
+      changed.map((id) => `${coinMeta(id)!.symbol} → ${clean[id]}`).join(' · '),
+    ),
+  );
+  return { ok: true, message: `Updated ${changed.length} deposit address${changed.length === 1 ? '' : 'es'}` };
+}

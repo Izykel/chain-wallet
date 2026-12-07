@@ -1,0 +1,95 @@
+# Chain Wallet
+
+A responsive Web3 wallet web app built from the **chain-wallet** Figma file (Home, Card, Wallet, Profile) plus Invest/Earn, Add Balance, Withdraw, identity verification and an Admin console.
+
+- **Stack:** React 18 + TypeScript + Vite + React Router. Plain CSS with design tokens taken from the Figma design system (no UI framework).
+- **Data:** an in-browser mock backend (persisted to `localStorage`, synced across tabs). Every money flow goes through admin approval, as required for an unfunded startup.
+- **Market data:** CoinGecko (prices, 24h change, live coin icons, FX) + Coinbase Exchange WebSocket (tick-by-tick prices). Both work without keys.
+
+## Quick start
+
+```bash
+npm install
+cp .env.example .env      # optional — everything has sensible defaults
+npm run dev               # http://localhost:5173
+npm run build             # type-check + production build to dist/
+```
+
+Demo flow:
+
+1. **Sign in** → "Continue as Ezekiel" (demo user, starts **unverified** with $23,000 cash + some crypto).
+2. Type **/admin** into the address bar (e.g. `http://localhost:5190/admin`) and unlock with the passcode from `VITE_ADMIN_PASSCODE` (default `admin`).
+   There is deliberately no link to it in the user app. This only hides it: real protection needs server-side admin accounts (see *Going to production*).
+   Tip: keep the admin console in a second tab — approvals show up in the user tab instantly.
+3. Try: activate the card → verify identity → admin approves → withdraw → admin approves/rejects; deposit crypto → admin confirms & credits; invest and withdraw from Earn; swap; change the Earn season rate or card promo in Admin → Settings.
+
+Reset at any time: Profile → Security & privacy → *Reset demo data* (or Admin → Settings).
+
+## Features
+
+| Area | What it does |
+| --- | --- |
+| **Home** | Figma layout: greeting, layered balance card (live total), Withdraw / Deposit / Invest-Earn tiles, **Assets** with Crypto and Stocks tabs showing live price per coin/share and 24h change (crypto via CoinGecko, stocks via Finnhub, logos via CoinGecko / FMP), notifications sheet. Bottom nav order: Home › Card › Wallet › Profile. |
+| **Wallet** | Figma layout **+ Send, Receive, Swap** (correction). Send = external transfer (needs verification + admin approval, funds held). Receive = per-network hot-wallet address. Swap = instant at live price with a configurable fee. Cash / crypto / stocks summary and recent activity. (Withdraw, Deposit and Invest/Earn live on Home.) |
+| **Card** | Figma layout with three states: **unactivated → payment pending → activated** (plus frozen). One-time activation fee set by admin (default $1) or **free when the admin enables the promo**. View details (auto-hides after 20s), freeze/unfreeze, spending limit & online-payments settings. |
+| **Profile** | Figma layout. Personal info, security (verification status, 2FA toggle), notification preferences, display currency (USD/EUR/GBP/NGN at live FX), help/FAQ, sign out. |
+| **Invest / Earn** | Invest any amount or all of the wallet balance. Earns **X% every N days** (default 1% / 90 days), accrued continuously; admin sets rate, duration and season name. Terms lock per position. Withdraw part or all back to the wallet any time. |
+| **Add Balance** | **Bank card** (hosted-checkout hand-off — the app never collects card numbers), **Deposit crypto** (BTC, ETH, SOL, BNB, USDT, USDC: address + tx hash), **Connect wallet** (EIP-1193: MetaMask, Coinbase Wallet, Rabby…, sends ETH/BNB to the hot wallet). All deposits are **pending until an admin approves**. |
+| **Withdraw** | Requires a **verified identity** (KYC flow at `/verify`). Bank (USD) or crypto. Funds are held, then the request goes to **admin approval → payout**; rejection refunds automatically. |
+| **Admin** | Overview + audit log; approve/reject **verifications**; **confirm & credit deposits**; **approve withdrawals**; **suspend / reinstate** accounts (blocks all money movement); manual **Add balance** to any user; **send notifications** to all users, selected users or one user (with sent history); settings for card fee/promo, Earn rate/duration/season, min withdrawal, swap fee, and **deposit addresses** for the six depositable coins (BTC, ETH, SOL, BNB, USDT, USDC; format-checked, confirmed before saving, logged). |
+
+UX: toasts for every action, loading spinners on every async action and lazy-loaded route, hover/press states, 300ms pill-nav transition from the design, accessible dialogs (focus trap, Esc, focus return), skip link, semantic landmarks, `prefers-reduced-motion` support. Responsive: pill navigation on phones/tablets, sidebar on desktop (≥1024px), two-column layouts from 768px.
+
+## API keys & environment
+
+All variables are optional (see `.env.example`).
+
+| Variable | Purpose |
+| --- | --- |
+| `VITE_COINGECKO_API_KEY` | CoinGecko key. Free "Demo" keys raise the public rate limit — **recommended**, because the keyless tier returns HTTP 429 (shown by browsers as a CORS error) if you reload a lot. The app caches prices for 60s and backs off on failures. |
+| `VITE_COINGECKO_PRO` | `true` if the key is a paid Pro key. |
+| `VITE_FINNHUB_API_KEY` | Free [Finnhub](https://finnhub.io) key for **live stock prices** (and Finnhub logos) on Home → Assets → Stocks, refreshed every 60s. Without it, stocks show fixed reference prices, labelled as such. Company logos load without a key from Financial Modeling Prep's public image endpoint. |
+| `VITE_ENABLE_COINBASE_WS` | `false` to disable the Coinbase live-tick WebSocket. |
+| `VITE_HOT_WALLET_BTC` / `_EVM` / `_SOL` | Starting deposit addresses (EVM is used for ETH, BNB, USDT and USDC). An admin can change each coin's address in **Admin → Settings → Deposit addresses**, which overrides these. **These are demo placeholders: replace them before accepting real funds.** |
+| `VITE_ADMIN_PASSCODE` | Demo-only gate for `/admin`. |
+
+## Folder structure
+
+```
+src/
+  components/        Reusable UI (from the Figma component set + primitives)
+    admin/           Admin queues, users table, settings, overview
+    BalanceCard.tsx  "Wallet / Layered balance"
+    ActionTiles.tsx  "Actions / Money movement"
+    AssetRow.tsx     "Asset / Holding row"
+    VirtualCard.tsx  "Card / Virtual payment"
+    SettingRow.tsx   "List / Account setting"
+    BottomNav.tsx    "Navigation / Pill"  (+ Sidebar.tsx for desktop)
+    Modal, Button, Field, Toast, Spinner, StatusBadge, CoinIcon, …
+    Send/Receive/Swap modals, VerifyPrompt, NotificationsModal
+  pages/             Home, Wallet, Card, Profile, Earn, AddBalance, Withdraw,
+                     Verify, Markets, Activity, Admin, SignIn, NotFound
+  lib/
+    actions.ts       All state mutations (the "service layer") — swap for API calls
+    store.ts         Persisted store + cross-tab sync
+    seed.ts          Demo users, requests and settings
+    prices.ts        CoinGecko REST + Coinbase WebSocket clients
+    coins.ts         Supported assets, networks, fallback prices
+    earn.ts          Interest accrual maths
+    hotWallet.ts     Deposit addresses, address validation, payout simulation
+    web3.ts          EIP-1193 wallet helpers
+    format.ts        Money / crypto / date formatting
+  hooks/             useAppState, usePrices, useToast, useAction, useMoney, usePortfolio, useNow
+  types/             Domain types
+  assets/            Icons and portrait exported from Figma
+```
+
+## Going to production
+
+This build is deliberately backend-agnostic. Before handling real money:
+
+- **Backend & auth:** move `lib/actions.ts` logic to a server (e.g. Supabase/Postgres or a Node API) with real authentication and role-based admin access. Never trust balances computed in the browser.
+- **Custody:** generate per-user deposit addresses and watch chains (e.g. Alchemy, Tatum, BlockCypher webhooks) instead of a shared hot wallet + manual tx hashes; keep signing keys server-side (HSM/MPC).
+- **Card payments:** plug a PCI-compliant hosted checkout (Stripe, Paystack, Flutterwave) into the Bank card step; confirm via webhook before admins approve.
+- **KYC:** upload documents to a provider (Smile ID, Sumsub, Persona) — the demo stores only file names.
+- **Card issuing:** connect a card-issuing partner for the virtual card; the activation fee and promo logic are already in place.

@@ -1,0 +1,22 @@
+import { StrictMode } from 'react';
+import { createRoot } from 'react-dom/client';
+import { BrowserRouter } from 'react-router-dom';
+import App from './App';
+import { PricesProvider } from './hooks/usePrices';
+import { StocksProvider } from './hooks/useStocks';
+import { ToastProvider } from './hooks/useToast';
+import './styles.css';
+
+createRoot(document.getElementById('root')!).render(
+  <StrictMode>
+    <BrowserRouter>
+      <ToastProvider>
+        <PricesProvider>
+          <StocksProvider>
+            <App />
+          </StocksProvider>
+        </PricesProvider>
+      </ToastProvider>
+    </BrowserRouter>
+  </StrictMode>,
+);

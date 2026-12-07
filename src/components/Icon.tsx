@@ -1,0 +1,167 @@
+import up from '../assets/icons/up.svg';
+import down from '../assets/icons/down.svg';
+import earn from '../assets/icons/earn.svg';
+import plus from '../assets/icons/plus.svg';
+import more from '../assets/icons/more.svg';
+import bellBlue from '../assets/icons/bell-blue.svg';
+import bell from '../assets/icons/bell.svg';
+import settings from '../assets/icons/settings.svg';
+import settingsBlue from '../assets/icons/settings-blue.svg';
+import chevron from '../assets/icons/chevron.svg';
+import check from '../assets/icons/check.svg';
+import shield from '../assets/icons/shield.svg';
+import help from '../assets/icons/help.svg';
+import logout from '../assets/icons/logout.svg';
+import eye from '../assets/icons/eye.svg';
+import freeze from '../assets/icons/freeze.svg';
+import profile from '../assets/icons/profile.svg';
+import copy from '../assets/icons/copy.svg';
+import navHome from '../assets/icons/nav-home.svg';
+import navHomeActive from '../assets/icons/nav-home-active.svg';
+import navProfile from '../assets/icons/profile.svg';
+import navProfileActive from '../assets/icons/nav-profile-active.svg';
+import navCard from '../assets/icons/nav-card.svg';
+import navCardActive from '../assets/icons/nav-card-active.svg';
+import navWallet from '../assets/icons/nav-wallet.svg';
+import navWalletActive from '../assets/icons/nav-wallet-active.svg';
+
+/** Icons exported from the Figma design system (stroke 1.8, colours baked in). */
+const FIGMA = {
+  up,
+  down,
+  earn,
+  plus,
+  more,
+  bellBlue,
+  bell,
+  settings,
+  settingsBlue,
+  chevron,
+  check,
+  shield,
+  help,
+  logout,
+  eye,
+  freeze,
+  profile,
+  copy,
+  navHome,
+  navHomeActive,
+  navProfile,
+  navProfileActive,
+  navCard,
+  navCardActive,
+  navWallet,
+  navWalletActive,
+} as const;
+
+/**
+ * Additional icons the feature set needs that the design system does not include.
+ * Drawn on the same 24px grid with the same 1.8 stroke; they inherit `currentColor`.
+ */
+const EXTRA: Record<string, JSX.Element> = {
+  swap: <path d="M7 4L3 8l4 4M3 8h14M17 20l4-4-4-4M21 16H7" />,
+  back: <path d="M15 5l-7 7 7 7" />,
+  close: <path d="M6 6l12 12M18 6L6 18" />,
+  alert: (
+    <>
+      <circle cx="12" cy="12" r="9" />
+      <path d="M12 7.5v5.5M12 16.4v.1" />
+    </>
+  ),
+  info: (
+    <>
+      <circle cx="12" cy="12" r="9" />
+      <path d="M12 11v5.5M12 7.6v.1" />
+    </>
+  ),
+  lock: (
+    <>
+      <rect x="5" y="11" width="14" height="10" rx="2" />
+      <path d="M8 11V8a4 4 0 0 1 8 0v3" />
+    </>
+  ),
+  clock: (
+    <>
+      <circle cx="12" cy="12" r="9" />
+      <path d="M12 7v5l3 2" />
+    </>
+  ),
+  bank: <path d="M3 10l9-6 9 6M5 10v8M9.5 10v8M14.5 10v8M19 10v8M3 21h18" />,
+  creditCard: (
+    <>
+      <rect x="3" y="5" width="18" height="14" rx="2" />
+      <path d="M3 10h18M7 15h4" />
+    </>
+  ),
+  coin: (
+    <>
+      <circle cx="12" cy="12" r="9" />
+      <path d="M9 8.5h4.5a2 2 0 0 1 0 4H9h5a2 2 0 0 1 0 4H9zM11 7v1.5M11 16.5V18" />
+    </>
+  ),
+  link: <path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1" />,
+  refresh: <path d="M20 11a8 8 0 0 0-14.6-4.5M4 4v4h4M4 13a8 8 0 0 0 14.6 4.5M20 20v-4h-4" />,
+  users: (
+    <>
+      <circle cx="9" cy="8" r="3.5" />
+      <path d="M2.5 20a6.5 6.5 0 0 1 13 0M16 4.6a3.5 3.5 0 0 1 0 6.8M18 14a6.5 6.5 0 0 1 3.5 6" />
+    </>
+  ),
+  grid: (
+    <>
+      <rect x="4" y="4" width="7" height="7" rx="1.5" />
+      <rect x="13" y="4" width="7" height="7" rx="1.5" />
+      <rect x="4" y="13" width="7" height="7" rx="1.5" />
+      <rect x="13" y="13" width="7" height="7" rx="1.5" />
+    </>
+  ),
+  ban: (
+    <>
+      <circle cx="12" cy="12" r="9" />
+      <path d="M5.6 5.6l12.8 12.8" />
+    </>
+  ),
+  idCard: (
+    <>
+      <rect x="3" y="5" width="18" height="14" rx="2" />
+      <circle cx="9" cy="11" r="2" />
+      <path d="M6 16a3 3 0 0 1 6 0M14.5 10H18M14.5 13.5H18" />
+    </>
+  ),
+  external: <path d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5" />,
+  chart: <path d="M4 19h16M7 15l4-4 3 3 5-6" />,
+  upload: <path d="M12 16V4M7 9l5-5 5 5M4 16v3a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-3" />,
+};
+
+export type IconName = keyof typeof FIGMA | keyof typeof EXTRA;
+
+interface IconProps {
+  name: IconName;
+  size?: number;
+  className?: string;
+  label?: string;
+}
+
+export function Icon({ name, size = 24, className, label }: IconProps) {
+  const a11y = label ? { role: 'img', 'aria-label': label } : { 'aria-hidden': true as const };
+  if (name in FIGMA) {
+    return <img src={FIGMA[name as keyof typeof FIGMA]} width={size} height={size} alt={label ?? ''} className={className} draggable={false} {...(label ? {} : { 'aria-hidden': true })} />;
+  }
+  return (
+    <svg
+      width={size}
+      height={size}
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth={1.8}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      className={className}
+      {...a11y}
+    >
+      {EXTRA[name]}
+    </svg>
+  );
+}
