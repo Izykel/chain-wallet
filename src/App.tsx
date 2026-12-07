@@ -2,7 +2,7 @@ import { lazy, Suspense } from 'react';
 import { Navigate, Route, Routes } from 'react-router-dom';
 import { AppLayout } from './components/AppLayout';
 import { PageLoader } from './components/Spinner';
-import { useCurrentUser } from './hooks/useAppState';
+import { useAppState, useCurrentUser } from './hooks/useAppState';
 
 const Home = lazy(() => import('./pages/Home'));
 const Wallet = lazy(() => import('./pages/Wallet'));
@@ -24,6 +24,8 @@ const NotFound = lazy(() => import('./pages/NotFound'));
 /** Sign-in and sign-up are only for signed-out visitors. */
 function GuestRoute({ children }: { children: JSX.Element }) {
   const user = useCurrentUser();
+  const booting = useAppState().session.booting;
+  if (booting) return <PageLoader />;
   return user ? <Navigate to="/" replace /> : children;
 }
 

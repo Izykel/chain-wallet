@@ -5,7 +5,7 @@ const LOCALE: Record<Currency, string> = { USD: 'en-US', EUR: 'de-DE', GBP: 'en-
 /** Format a USD amount in the user's display currency. */
 export function formatMoney(usd: number, currency: Currency = 'USD', fx = 1, opts: { compact?: boolean } = {}): string {
   const value = usd * fx;
-  if (!Number.isFinite(value)) return '—'; // never show "$NaN" if a price is missing
+  if (!Number.isFinite(value)) return '–'; // never show "$NaN" if a price is missing
   return new Intl.NumberFormat(LOCALE[currency], {
     style: 'currency',
     currency,
@@ -21,7 +21,7 @@ export function formatCrypto(amount: number, symbol: string): string {
 }
 
 export function formatPct(pct: number | null | undefined, signed = true): string {
-  if (pct === null || pct === undefined || !Number.isFinite(pct)) return '—';
+  if (pct === null || pct === undefined || !Number.isFinite(pct)) return '–';
   const s = Math.abs(pct).toFixed(Math.abs(pct) < 10 ? 2 : 1);
   if (!signed) return `${s}%`;
   return `${pct > 0 ? '+' : pct < 0 ? '−' : ''}${s}%`;

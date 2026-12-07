@@ -75,7 +75,7 @@ export function SwapModal({ open, onClose, user }: { open: boolean; onClose: () 
         <SelectField label="From" value={from} onChange={(e) => { setFrom(e.target.value); if (e.target.value === to) setTo(e.target.value === 'usd' ? 'bitcoin' : 'usd'); }}>
           {fromOptions.map((id) => (
             <option key={id} value={id}>
-              {id === 'usd' ? `US Dollar — ${money(user.usd)}` : `${coinMeta(id)!.name} — ${formatCrypto(user.holdings[id], label(id))}`}
+              {id === 'usd' ? `US Dollar · ${money(user.usd)}` : `${coinMeta(id)!.name} · ${formatCrypto(user.holdings[id], label(id))}`}
             </option>
           ))}
         </SelectField>
@@ -112,7 +112,7 @@ export function SwapModal({ open, onClose, user }: { open: boolean; onClose: () 
           </div>
           <div>
             <dt>Rate</dt>
-            <dd>{pFrom && pTo ? `1 ${label(from)} ≈ ${to === 'usd' ? money(pFrom / pTo) : formatCrypto(pFrom / pTo, label(to))}` : '—'}</dd>
+            <dd>{pFrom && pTo ? `1 ${label(from)} ≈ ${to === 'usd' ? money(pFrom / pTo) : formatCrypto(pFrom / pTo, label(to))}` : '–'}</dd>
           </div>
           <div>
             <dt>Fee ({settings.swapFeePct}%)</dt>

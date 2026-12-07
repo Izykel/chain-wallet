@@ -46,7 +46,7 @@ export default function AddBalance() {
       <div className="callout callout--info mb-20">
         <Icon name="info" size={20} />
         <p className="t-caption">
-          Every deposit is reviewed by our team and credited to your balance once approved — usually within a few hours.
+          Every deposit is reviewed by our team and credited to your balance once approved, usually within a few hours.
         </p>
       </div>
 
@@ -135,7 +135,7 @@ function CardDeposit() {
           <Icon name="lock" size={20} />
           <div>
             <p className="t-label ink">Card payment · {checkout}</p>
-            <p className="t-caption muted">Card details are entered on the payment provider’s hosted page — Chain Wallet never sees or stores your card number.</p>
+            <p className="t-caption muted">Card details are entered on the payment provider’s secure page. Chain Wallet never sees or stores your card number.</p>
           </div>
         </div>
         <dl className="quote">

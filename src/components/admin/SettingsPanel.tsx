@@ -3,6 +3,7 @@ import { updateSettings } from '../../lib/actions';
 import { annualised } from '../../lib/earn';
 import { parseAmount } from '../../lib/format';
 import { resetDemoData } from '../../lib/store';
+import { REMOTE } from '../../lib/supabase';
 import { useAction } from '../../hooks/useAction';
 import { useAppState } from '../../hooks/useAppState';
 import { useToast } from '../../hooks/useToast';
@@ -86,6 +87,7 @@ export function SettingsPanel() {
 
       <DepositAddressesPanel />
 
+      {!REMOTE && (
       <section className="panel stack-16">
         <h2 className="t-section">Demo data</h2>
         <p className="t-body muted">Restore the seeded users, requests and balances.</p>
@@ -93,6 +95,7 @@ export function SettingsPanel() {
           Reset demo data
         </Button>
       </section>
+      )}
     </div>
   );
 }

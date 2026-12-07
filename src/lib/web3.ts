@@ -41,6 +41,6 @@ export async function sendNative(from: string, to: string, amountEther: number):
 export function walletErrorMessage(err: unknown): string {
   const e = err as { code?: number; message?: string };
   if (e?.code === 4001) return 'Request was rejected in your wallet.';
-  if (e?.code === -32002) return 'A wallet request is already open — check your wallet extension.';
+  if (e?.code === -32002) return 'A wallet request is already open. Check your wallet extension.';
   return e?.message || 'Wallet request failed.';
 }

@@ -27,7 +27,7 @@ export function ReceiveModal({ open, onClose }: { open: boolean; onClose: () => 
       description="Share this address to receive funds into your Chain Wallet."
       footer={
         <Button block size="lg" onClick={() => { onClose(); navigate(`/add-balance?method=crypto&coin=${coin}`); }}>
-          I’ve sent funds — notify Chain Wallet
+          I’ve sent the funds
         </Button>
       }
     >

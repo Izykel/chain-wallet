@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
-import { requestWithdrawal, transferToUser, userByEmail } from '../lib/actions';
+import { lookupRecipient, requestWithdrawal, transferToUser } from '../lib/actions';
+import type { RecipientPreview } from '../lib/remote';
 import { SUPPORTED_COINS, coinMeta } from '../lib/coins';
 import { formatCrypto, parseAmount } from '../lib/format';
 import { isPlausibleAddress } from '../lib/hotWallet';
@@ -63,7 +64,22 @@ export function SendModal({ open, onClose, user, initialCoin }: { open: boolean;
   const usd = isUsd ? amount || 0 : (amount || 0) * (prices[asset] ?? 0);
   const label = isUsd ? 'USD' : meta?.symbol ?? '';
   const fmt = (n: number) => (isUsd ? money(n) : formatCrypto(n, label));
-  const match = mode === 'email' && EMAIL_RE.test(recipient.trim()) ? userByEmail(recipient) : undefined;
+  // undefined = still looking the email up, null = no account
+  const [match, setMatch] = useState<RecipientPreview | null | undefined>(null);
+  useEffect(() => {
+    const r = recipient.trim();
+    if (mode !== 'email' || !EMAIL_RE.test(r)) return setMatch(null);
+    setMatch(undefined);
+    let live = true;
+    const t = setTimeout(async () => {
+      const m = await lookupRecipient(r, user.id);
+      if (live) setMatch(m);
+    }, 300);
+    return () => {
+      live = false;
+      clearTimeout(t);
+    };
+  }, [recipient, mode, user.id]);
 
   const errors = useMemo(() => {
     const e: { recipient?: string; amount?: string } = {};
@@ -71,8 +87,9 @@ export function SendModal({ open, onClose, user, initialCoin }: { open: boolean;
     if (mode === 'email') {
       if (!r) e.recipient = 'Enter the recipient’s email.';
       else if (!EMAIL_RE.test(r)) e.recipient = 'Enter a valid email address.';
+      else if (match === undefined) e.recipient = 'Looking up that account…';
       else if (!match) e.recipient = 'No Chain Wallet account uses that email.';
-      else if (match.id === user.id) e.recipient = 'You can’t send money to yourself.';
+      else if (match.self) e.recipient = 'You can’t send money to yourself.';
     } else {
       if (!r) e.recipient = 'Enter the recipient’s address.';
       else if (!isPlausibleAddress(asset, r)) e.recipient = `That doesn’t look like a valid ${meta?.network} address.`;
@@ -81,7 +98,7 @@ export function SendModal({ open, onClose, user, initialCoin }: { open: boolean;
     else if (!(amount > 0)) e.amount = 'Enter a valid amount.';
     else if (amount > balance + 1e-9) e.amount = 'Amount exceeds your balance.';
     return e;
-  }, [recipient, mode, match, user.id, asset, meta?.network, amountStr, amount, balance]);
+  }, [recipient, mode, match, asset, meta?.network, amountStr, amount, balance]);
 
   const submit = async () => {
     setTouched(true);
@@ -131,7 +148,7 @@ export function SendModal({ open, onClose, user, initialCoin }: { open: boolean;
               <SelectField label="Asset" value={asset} onChange={(e) => setAsset(e.target.value)}>
                 {assets.map((c) => (
                   <option key={c.id} value={c.id}>
-                    {c.id === 'usd' ? `Cash (USD) — ${money(user.usd)}` : `${c.name} — ${formatCrypto(user.holdings[c.id], c.symbol)}`}
+                    {c.id === 'usd' ? `Cash (USD) · ${money(user.usd)}` : `${c.name} · ${formatCrypto(user.holdings[c.id], c.symbol)}`}
                   </option>
                 ))}
               </SelectField>
@@ -158,12 +175,12 @@ export function SendModal({ open, onClose, user, initialCoin }: { open: boolean;
                   error={touched ? errors.recipient : undefined}
                 />
               )}
-              {match && match.id !== user.id && (
+              {match && !match.self && (
                 <div className="recipient" aria-live="polite">
                   <Avatar user={match} size={36} />
                   <div className="recipient__text">
                     <p className="t-label ink">{match.name}</p>
-                    <p className="t-caption muted">{match.status === 'active' ? 'Chain Wallet user · arrives instantly' : 'This account can’t receive money right now'}</p>
+                    <p className="t-caption muted">{match.active ? 'Chain Wallet user · arrives instantly' : 'This account can’t receive money right now'}</p>
                   </div>
                   <Icon name="check" size={20} />
                 </div>

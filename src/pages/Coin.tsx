@@ -59,7 +59,7 @@ export default function Coin() {
   const tone = market.change24h === null || Math.abs(market.change24h) < 0.005 ? 'flat' : market.change24h > 0 ? 'up' : 'down';
 
   const error = !priceOk
-    ? 'Live price unavailable — try again in a moment.'
+    ? 'Live price unavailable. Try again in a moment.'
     : !amountStr
       ? 'Enter an amount.'
       : !(usd > 0)

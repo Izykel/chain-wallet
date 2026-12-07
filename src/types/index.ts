@@ -183,6 +183,10 @@ export interface Settings {
 export interface Session {
   userId: string | null;
   adminUnlocked: boolean;
+  /** Backend mode: true until the saved sign-in has been checked and the first data load is done. */
+  booting?: boolean;
+  /** Backend mode: the signed-in account is flagged as an admin (the console still needs the passcode). */
+  isAdmin?: boolean;
 }
 
 export interface AuditEntry {

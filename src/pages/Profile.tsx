@@ -12,6 +12,7 @@ import { StatusBadge } from '../components/StatusBadge';
 import { signOut, updatePrefs, updateProfile } from '../lib/actions';
 import { formatDate } from '../lib/format';
 import { resetDemoData } from '../lib/store';
+import { REMOTE } from '../lib/supabase';
 import { useAction } from '../hooks/useAction';
 import { useUser } from '../hooks/useAppState';
 import { useToast } from '../hooks/useToast';
@@ -23,7 +24,7 @@ type Sheet = 'personal' | 'security' | 'notifications' | 'currency' | 'appearanc
 const THEME_LABEL: Record<ThemePref, string> = { system: 'System', light: 'Light', dark: 'Dark' };
 
 const FAQ = [
-  { q: 'How long do deposits take?', a: 'Deposits are credited after our team confirms them — usually within a few hours on business days.' },
+  { q: 'How long do deposits take?', a: 'Deposits are credited after our team confirms them, usually within a few hours on business days.' },
   { q: 'Why do I need to verify my identity?', a: 'Verification protects your account and is required before any withdrawal or external send.' },
   { q: 'How does Stake & earn work?', a: 'Staked funds earn the advertised rate for each period, accrued daily. You can withdraw back to your wallet at any time.' },
   { q: 'Is my card linked to my crypto?', a: 'Your card spends from your USD wallet balance. Swap crypto to USD to top it up.' },
@@ -156,6 +157,7 @@ export default function Profile() {
             <span className="t-body muted">Connected wallet</span>
             <span className="t-label ink">{user.connectedWallet ? `${user.connectedWallet.slice(0, 6)}…${user.connectedWallet.slice(-4)}` : 'None'}</span>
           </div>
+          {!REMOTE && (
           <Button
             variant="ghost"
             onClick={() => {
@@ -166,6 +168,7 @@ export default function Profile() {
           >
             Reset demo data
           </Button>
+          )}
         </div>
       </Modal>
 

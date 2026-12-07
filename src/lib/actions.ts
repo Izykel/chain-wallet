@@ -1,6 +1,7 @@
 /**
  * All state mutations live here. Each action is async and returns a Result so the UI can
- * show a spinner and a toast. Replace the bodies with API calls when a backend exists.
+ * show a spinner and a toast. With VITE_SUPABASE_* set, each action calls the Supabase backend
+ * (./remote.ts) instead of changing the browser-only demo store.
  */
 import type {
   AppNotification,
@@ -26,6 +27,8 @@ import { roundCoin, roundUsd, sleep, uid } from './format';
 import { DEFAULT_DEPOSIT_ADDRESSES, simulatePayout } from './hotWallet';
 import { makeReferralCode, newUserRecord } from './seed';
 import { getState, setState } from './store';
+import * as R from './remote';
+import { REMOTE } from './supabase';
 
 const NETWORK_DELAY = 650;
 const fail = (error: string): Result => ({ ok: false, error });
@@ -100,6 +103,7 @@ function payReferralReward(s: AppState, userId: string): AppState {
 // ---------------------------------------------------------------- session
 
 export async function signIn(userId: string): Promise<Result> {
+  if (REMOTE) return fail('Sign in with your email and password.');
   await sleep(400);
   const user = findUser(getState(), userId);
   if (!user) return fail('Account not found.');
@@ -111,12 +115,21 @@ const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
 const formatUsd = (n: number) => `$${n.toLocaleString('en-US', { minimumFractionDigits: n % 1 ? 2 : 0, maximumFractionDigits: 2 })}`;
 
 /** Find the account for an email address (demo sign-in: no passwords until a real backend exists). */
-export async function signInWithEmail(email: string): Promise<Result> {
+export async function signInWithEmail(email: string, password = ''): Promise<Result> {
   const e = email.trim().toLowerCase();
   if (!EMAIL_RE.test(e)) return fail('Enter a valid email address.');
+  if (REMOTE) return R.signInWithPassword(e, password);
   const user = getState().users.find((u) => u.email.toLowerCase() === e);
   if (!user) return fail('No account uses that email. Create one instead.');
   return signIn(user.id);
+}
+
+/** First name behind a referral code, for the sign-up form (works in both modes). */
+export async function lookupReferrer(code: string): Promise<string | undefined> {
+  const c = code.trim().toUpperCase();
+  if (c.length < 4) return undefined;
+  if (REMOTE) return R.referrerName(c);
+  return referrerFor(c)?.name.split(' ')[0];
 }
 
 /** The account a referral code belongs to, if any. */
@@ -130,16 +143,19 @@ export interface RegisterInput {
   email: string;
   gender?: Gender;
   referralCode?: string;
+  /** Backend mode only (the demo has no passwords). */
+  password?: string;
 }
 
 /** Create an account, credit the sign-up bonus, link the referrer, and sign the new user in. */
-export async function registerUser(input: RegisterInput): Promise<Result> {
+export async function registerUser(input: RegisterInput): Promise<Result<{ needsConfirmation: boolean }>> {
   const name = input.name.trim().replace(/\s+/g, ' ');
   const email = input.email.trim().toLowerCase();
   const code = input.referralCode?.trim().toUpperCase();
   if (name.length < 2) return fail('Enter your full name.');
   if (!EMAIL_RE.test(email)) return fail('Enter a valid email address.');
   if (input.gender !== 'male' && input.gender !== 'female') return fail('Choose male or female for your profile character.');
+  if (REMOTE) return R.signUp({ name, email, password: input.password ?? '', gender: input.gender, referralCode: code });
   await sleep(NETWORK_DELAY);
   const state = getState();
   if (state.users.some((u) => u.email.toLowerCase() === email)) return fail('An account already uses that email. Sign in instead.');
@@ -189,12 +205,14 @@ export async function registerUser(input: RegisterInput): Promise<Result> {
 }
 
 export async function signOut(): Promise<Result> {
+  if (REMOTE) return R.signOut();
   await sleep(300);
   setState((s) => ({ ...s, session: { userId: null, adminUnlocked: false } }));
   return { ok: true, message: 'Signed out' };
 }
 
 export async function unlockAdmin(passcode: string): Promise<Result> {
+  if (REMOTE) return R.unlockAdmin(passcode);
   await sleep(500);
   const expected = import.meta.env.VITE_ADMIN_PASSCODE || 'admin';
   if (passcode !== expected) return fail('Incorrect admin passcode.');
@@ -203,16 +221,24 @@ export async function unlockAdmin(passcode: string): Promise<Result> {
 }
 
 export function lockAdmin(): void {
+  if (REMOTE) return void R.lockAdmin();
   setState((s) => ({ ...s, session: { ...s.session, adminUnlocked: false } }));
 }
 
 // ---------------------------------------------------------------- profile
 
 export async function updateProfile(userId: string, data: { name: string; email: string; phone?: string }): Promise<Result> {
-  await sleep(NETWORK_DELAY);
   if (data.name.trim().length < 2) return fail('Please enter your name.');
   const email = data.email.trim().toLowerCase();
   if (!EMAIL_RE.test(email)) return fail('Please enter a valid email address.');
+  if (REMOTE) {
+    const r = await R.call('update_profile', { p_name: data.name, p_phone: data.phone ?? null });
+    if (!r.ok || email === getState().users.find((u) => u.id === userId)?.email) return r;
+    // Email changes go through Supabase Auth, which confirms the new address first.
+    const e = await R.changeEmail(email);
+    return e.ok ? { ok: true, message: `Saved. ${e.message}` } : e;
+  }
+  await sleep(NETWORK_DELAY);
   if (getState().users.some((u) => u.id !== userId && u.email.toLowerCase() === email)) return fail('Another account already uses that email.');
   setState((s) => patchUser(s, userId, (u) => ({ ...u, name: data.name.trim().replace(/\s+/g, ' '), email, phone: data.phone?.trim() || undefined })));
   return { ok: true, message: 'Personal information saved' };
@@ -225,6 +251,7 @@ export async function updateProfile(userId: string, data: { name: string; email:
 export async function updateAvatar(userId: string, patch: { avatar?: string | null; gender?: Gender }): Promise<Result> {
   if (patch.avatar && !/^data:image\/(png|jpeg|webp);base64,/.test(patch.avatar)) return fail('That file isn’t a supported image.');
   if (patch.avatar && patch.avatar.length > 400_000) return fail('That image is too large. Try a smaller one.');
+  if (REMOTE) return R.call('update_avatar', { p_avatar: patch.avatar ?? null, p_clear: patch.avatar === null, p_gender: patch.gender ?? null });
   await sleep(300);
   setState((s) =>
     patchUser(s, userId, (u) => ({
@@ -237,16 +264,19 @@ export async function updateAvatar(userId: string, patch: { avatar?: string | nu
 }
 
 export async function updatePrefs(userId: string, patch: Partial<UserPrefs>, message = 'Preferences saved'): Promise<Result> {
+  if (REMOTE) return R.call('update_prefs', { p_patch: patch, p_message: message });
   await sleep(300);
   setState((s) => patchUser(s, userId, (u) => ({ ...u, prefs: { ...u.prefs, ...patch } })));
   return { ok: true, message };
 }
 
 export function markNotificationsRead(userId: string): void {
+  if (REMOTE) return void R.call('mark_notifications_read');
   setState((s) => ({ ...s, notifications: s.notifications.map((n) => (n.userId === userId ? { ...n, read: true } : n)) }));
 }
 
 export async function connectWallet(userId: string, address: string | undefined): Promise<Result> {
+  if (REMOTE) return R.call('connect_wallet', { p_address: address ?? null });
   setState((s) => patchUser(s, userId, (u) => ({ ...u, connectedWallet: address })));
   return { ok: true, message: address ? 'Wallet connected' : 'Wallet disconnected' };
 }
@@ -265,6 +295,8 @@ export interface KycInput {
 }
 
 export async function submitKyc(userId: string, input: KycInput): Promise<Result> {
+  if (REMOTE)
+    return R.call('submit_kyc', { p_full_name: input.fullName, p_dob: input.dob, p_country: input.country, p_address: input.address, p_doc_type: input.docType, p_doc_number: input.docNumber, p_doc_file_name: input.docFileName, p_selfie_file_name: input.selfieFileName ?? null });
   await sleep(900);
   const { user, error } = activeUser(userId);
   if (!user) return fail(error!);
@@ -291,6 +323,8 @@ export interface DepositInput {
 }
 
 export async function requestDeposit(userId: string, input: DepositInput): Promise<Result<Deposit>> {
+  if (REMOTE)
+    return R.call('request_deposit', { p_method: input.method, p_asset: input.asset, p_amount: input.amount, p_usd_value: input.usdValue, p_reference: input.reference ?? null, p_network: input.network ?? null }) as Promise<Result<Deposit>>;
   const { user, error } = activeUser(userId);
   if (!user) return { ok: false, error: error! };
   if (!(input.amount > 0)) return { ok: false, error: 'Enter an amount greater than zero.' };
@@ -306,7 +340,7 @@ export async function requestDeposit(userId: string, input: DepositInput): Promi
       ...s.transactions,
     ],
   }));
-  return { ok: true, data: dep, message: 'Deposit submitted — it will be credited after approval' };
+  return { ok: true, data: dep, message: 'Deposit submitted. We’ll credit it once it’s approved.' };
 }
 
 // ---------------------------------------------------------------- withdrawals & sends
@@ -321,6 +355,8 @@ export interface WithdrawalInput {
 }
 
 export async function requestWithdrawal(userId: string, input: WithdrawalInput): Promise<Result<Withdrawal>> {
+  if (REMOTE)
+    return R.call('request_withdrawal', { p_asset: input.asset, p_amount: input.amount, p_usd_value: input.usdValue, p_destination: input.destination, p_kind: input.kind, p_network: input.network ?? null }) as Promise<Result<Withdrawal>>;
   await sleep(NETWORK_DELAY + 300);
   const { user, error } = activeUser(userId);
   if (!user) return { ok: false, error: error! };
@@ -340,13 +376,20 @@ export async function requestWithdrawal(userId: string, input: WithdrawalInput):
       ...s.transactions,
     ],
   }));
-  return { ok: true, data: w, message: 'Request submitted — funds are on hold pending approval' };
+  return { ok: true, data: w, message: 'Withdrawal requested. Funds are on hold until it’s approved.' };
 }
 
 /** The Chain Wallet account an email belongs to, if any (for the Send sheet's recipient preview). */
 export function userByEmail(email: string): User | undefined {
   const e = email.trim().toLowerCase();
   return e ? getState().users.find((u) => u.email.toLowerCase() === e) : undefined;
+}
+
+/** Recipient preview for the Send sheet (async so it works against the backend too). */
+export async function lookupRecipient(email: string, selfId: string): Promise<R.RecipientPreview | null> {
+  if (REMOTE) return R.lookupRecipient(email);
+  const u = userByEmail(email);
+  return u ? { name: u.name, gender: u.gender, avatar: u.avatar, active: u.status === 'active', self: u.id === selfId } : null;
 }
 
 export interface TransferInput {
@@ -363,6 +406,7 @@ export interface TransferInput {
  * bonuses being farmed by moving them out of throwaway accounts.
  */
 export async function transferToUser(senderId: string, input: TransferInput): Promise<Result> {
+  if (REMOTE) return R.call('transfer_to_user', { p_email: input.email, p_asset: input.asset, p_amount: input.amount, p_usd_value: input.usdValue, p_note: input.note ?? null });
   await sleep(NETWORK_DELAY);
   const { user: sender, error } = activeUser(senderId);
   if (!sender) return fail(error!);
@@ -401,6 +445,7 @@ export async function transferToUser(senderId: string, input: TransferInput): Pr
 // ---------------------------------------------------------------- swap
 
 export async function swapAssets(userId: string, from: AssetId, to: AssetId, amountFrom: number, prices: Record<string, number>): Promise<Result> {
+  if (REMOTE) return R.trade(from, to, amountFrom, prices); // priced on the server
   await sleep(NETWORK_DELAY + 200);
   const { user, error } = activeUser(userId);
   if (!user) return fail(error!);
@@ -409,7 +454,7 @@ export async function swapAssets(userId: string, from: AssetId, to: AssetId, amo
   if (amountFrom > balanceOf(user, from) + 1e-9) return fail(`Insufficient ${assetLabel(from)} balance.`);
   const pFrom = from === 'usd' ? 1 : prices[from];
   const pTo = to === 'usd' ? 1 : prices[to];
-  if (!pFrom || !pTo) return fail('Live price unavailable — try again in a moment.');
+  if (!pFrom || !pTo) return fail('Live price unavailable. Try again in a moment.');
   const fee = getState().settings.swapFeePct / 100;
   const usd = amountFrom * pFrom;
   const amountTo = (usd * (1 - fee)) / pTo;
@@ -427,6 +472,7 @@ export async function swapAssets(userId: string, from: AssetId, to: AssetId, amo
 // ---------------------------------------------------------------- earn
 
 export async function invest(userId: string, amount: number): Promise<Result> {
+  if (REMOTE) return R.call('invest', { p_amount: amount });
   await sleep(NETWORK_DELAY);
   const { user, error } = activeUser(userId);
   if (!user) return fail(error!);
@@ -439,11 +485,12 @@ export async function invest(userId: string, amount: number): Promise<Result> {
     investments: [{ id: uid('i_'), userId, principal, ratePct: earnRatePct, periodDays: earnPeriodDays, season: seasonLabel, startedAt: Date.now(), status: 'active' }, ...s.investments],
     transactions: [tx({ userId, type: 'invest', title: 'Staked', detail: `${earnRatePct}% every ${earnPeriodDays} days`, usd: 0, status: 'completed' }), ...s.transactions],
   }));
-  return { ok: true, message: `Staked $${principal.toLocaleString()} — earning ${earnRatePct}% every ${earnPeriodDays} days` };
+  return { ok: true, message: `Staked $${principal.toLocaleString()} at ${earnRatePct}% every ${earnPeriodDays} days` };
 }
 
 /** Withdraw `amount` (or everything when omitted) from a position back to the wallet balance. */
 export async function redeem(userId: string, investmentId: string, amount?: number): Promise<Result> {
+  if (REMOTE) return R.call('redeem', { p_investment: investmentId, p_amount: amount ?? null });
   await sleep(NETWORK_DELAY);
   const { user, error } = activeUser(userId);
   if (!user) return fail(error!);
@@ -479,6 +526,7 @@ export function cardFee(settings: Settings): number {
 }
 
 export async function payCardActivation(userId: string): Promise<Result> {
+  if (REMOTE) return R.call('pay_card_activation');
   await sleep(NETWORK_DELAY);
   const { user, error } = activeUser(userId);
   if (!user) return fail(error!);
@@ -487,13 +535,17 @@ export async function payCardActivation(userId: string): Promise<Result> {
   if (fee > user.usd) return fail(`You need at least $${fee.toFixed(2)} in your wallet. Add balance first.`);
   setState((s) => ({
     ...patchUser(s, userId, (u) => ({ ...adjust(u, 'usd', -fee), card: { ...u.card, status: 'pending', pendingSince: Date.now(), feePaid: fee } })),
-    transactions: [tx({ userId, type: 'card_fee', title: 'Card activation', detail: fee === 0 ? 'Free — promo' : 'One-time fee', usd: -fee, status: 'pending' }), ...s.transactions],
+    transactions: [tx({ userId, type: 'card_fee', title: 'Card activation', detail: fee === 0 ? 'Free (promo)' : 'One-time fee', usd: -fee, status: 'pending' }), ...s.transactions],
   }));
-  return { ok: true, message: fee === 0 ? 'Promo applied — activating your card' : `Paid $${fee.toFixed(2)} — confirming payment` };
+  return { ok: true, message: fee === 0 ? 'Promo applied. Activating your card…' : `Paid $${fee.toFixed(2)}. Confirming payment…` };
 }
 
 /** Called once the payment processor confirms (simulated by a timer in the Card page). */
 export function finalizeCardActivation(userId: string): boolean {
+  if (REMOTE) {
+    void R.call('finalize_card_activation');
+    return true;
+  }
   const user = findUser(getState(), userId);
   if (!user || user.card.status !== 'pending') return false;
   setState((s) => ({
@@ -505,6 +557,7 @@ export function finalizeCardActivation(userId: string): boolean {
 }
 
 export async function setCardFrozen(userId: string, frozen: boolean): Promise<Result> {
+  if (REMOTE) return R.call('set_card_frozen', { p_frozen: frozen });
   const { user, error } = activeUser(userId);
   if (!user) return fail(error!);
   if (user.card.status !== 'active') return fail('Activate your card first.');
@@ -516,6 +569,7 @@ export async function setCardFrozen(userId: string, frozen: boolean): Promise<Re
 export async function updateCardSettings(userId: string, patch: { spendLimit: number; onlinePayments: boolean }): Promise<Result> {
   await sleep(NETWORK_DELAY);
   if (!(patch.spendLimit >= 50 && patch.spendLimit <= 50_000)) return fail('Spending limit must be between $50 and $50,000.');
+  if (REMOTE) return R.call('update_card_settings', { p_spend_limit: patch.spendLimit, p_online_payments: patch.onlinePayments });
   setState((s) => patchUser(s, userId, (u) => ({ ...u, card: { ...u.card, ...patch } })));
   return { ok: true, message: 'Card settings saved' };
 }
@@ -523,6 +577,7 @@ export async function updateCardSettings(userId: string, patch: { spendLimit: nu
 // ================================================================ ADMIN
 
 export async function reviewKyc(id: string, approve: boolean, note?: string): Promise<Result> {
+  if (REMOTE) return R.call('review_kyc', { p_id: id, p_approve: approve, p_note: note ?? null });
   await sleep(NETWORK_DELAY);
   const req = getState().kyc.find((k) => k.id === id);
   if (!req || req.status !== 'pending') return fail('Request is no longer pending.');
@@ -547,6 +602,7 @@ export async function reviewKyc(id: string, approve: boolean, note?: string): Pr
 }
 
 export async function reviewDeposit(id: string, approve: boolean, note?: string): Promise<Result> {
+  if (REMOTE) return R.call('review_deposit', { p_id: id, p_approve: approve, p_note: note ?? null });
   await sleep(NETWORK_DELAY);
   const dep = getState().deposits.find((d) => d.id === id);
   if (!dep || dep.status !== 'pending') return fail('Deposit is no longer pending.');
@@ -571,6 +627,7 @@ export async function reviewDeposit(id: string, approve: boolean, note?: string)
 }
 
 export async function reviewWithdrawal(id: string, approve: boolean, note?: string): Promise<Result> {
+  if (REMOTE) return R.call('review_withdrawal', { p_id: id, p_approve: approve, p_note: note ?? null });
   await sleep(NETWORK_DELAY + 300);
   const w = getState().withdrawals.find((x) => x.id === id);
   if (!w || w.status !== 'pending') return fail('Withdrawal is no longer pending.');
@@ -592,10 +649,11 @@ export async function reviewWithdrawal(id: string, approve: boolean, note?: stri
     if (!approve) next = patchUser(next, w.userId, (u) => adjust(u, w.asset, w.amount)); // release hold
     return audit(next, approve ? 'Withdrawal approved' : 'Withdrawal rejected', `${w.amount} ${assetLabel(w.asset)} · ${w.id}`);
   });
-  return { ok: true, message: approve ? 'Withdrawal approved — payout sent' : 'Withdrawal rejected and funds refunded' };
+  return { ok: true, message: approve ? 'Withdrawal approved and payout sent' : 'Withdrawal rejected and funds refunded' };
 }
 
 export async function setUserSuspended(userId: string, suspended: boolean, reason?: string): Promise<Result> {
+  if (REMOTE) return R.call('set_user_suspended', { p_user: userId, p_suspended: suspended, p_reason: reason ?? null });
   const user = findUser(getState(), userId);
   if (!user) return fail('User not found.');
   if (suspended && !reason?.trim()) return fail('Add a reason for the suspension.');
@@ -620,6 +678,7 @@ export async function setUserSuspended(userId: string, suspended: boolean, reaso
 
 /** Manual credit, e.g. for an off-platform bank transfer the admin has confirmed. */
 export async function creditUser(userId: string, asset: AssetId, amount: number, usdValue: number, note: string): Promise<Result> {
+  if (REMOTE) return R.call('credit_user', { p_user: userId, p_asset: asset, p_amount: amount, p_usd_value: usdValue, p_note: note });
   const user = findUser(getState(), userId);
   if (!user) return fail('User not found.');
   if (!(amount > 0)) return fail('Enter an amount greater than zero.');
@@ -642,6 +701,7 @@ export async function creditUser(userId: string, asset: AssetId, amount: number,
 }
 
 export async function updateSettings(patch: Partial<Settings>): Promise<Result> {
+  if (REMOTE) return R.call('update_settings', { p_patch: patch });
   await sleep(NETWORK_DELAY);
   const next = { ...getState().settings, ...patch };
   if (!(next.cardFee >= 0)) return fail('Card fee cannot be negative.');
@@ -662,6 +722,7 @@ export async function sendBroadcast(input: { audience: BroadcastAudience; userId
   if (title.length > 80) return fail('Keep the title under 80 characters.');
   if (!body) return fail('Write a message.');
   if (body.length > 500) return fail('Keep the message under 500 characters.');
+  if (REMOTE) return R.call('send_broadcast', { p_audience: input.audience, p_user_ids: input.userIds, p_title: title, p_body: body, p_tone: input.tone });
   const users = getState().users;
   const ids = input.audience === 'all' ? users.map((u) => u.id) : [...new Set(input.userIds)].filter((id) => users.some((u) => u.id === id));
   if (input.audience === 'individual' && ids.length !== 1) return fail('Choose a user.');
@@ -690,12 +751,17 @@ export async function sendBroadcast(input: { audience: BroadcastAudience; userId
 export async function updateDepositAddresses(next: Record<string, string>): Promise<Result> {
   await sleep(NETWORK_DELAY);
   const attempted = DEPOSIT_COIN_IDS.filter((id) => next[id]?.trim() && next[id].trim() !== DEFAULT_DEPOSIT_ADDRESSES[id]);
+  if (REMOTE) {
+    await R.call('log_deposit_address_attempt', { p_detail: attempted.map((id) => `${coinMeta(id)!.symbol} → ${next[id].trim()}`).join(' · ') || 'no changes' });
+    return fail('Deposit addresses are locked. They can only be changed in the server’s .env and a redeploy.');
+  }
   setState((s) => audit(s, 'Deposit address change blocked', attempted.map((id) => `${coinMeta(id)!.symbol} → ${next[id].trim()}`).join(' · ') || 'no changes'));
   return fail('Deposit addresses are locked. They can only be changed in the server’s .env and a redeploy.');
 }
 
 /** Remove addresses saved by older versions (or written by someone else). They are already ignored. */
 export async function clearSavedDepositAddresses(): Promise<Result> {
+  if (REMOTE) return fail('There are no saved addresses to remove.'); // the backend never stores any
   await sleep(NETWORK_DELAY);
   const saved = getState().settings.depositAddresses;
   if (!saved || !Object.keys(saved).length) return fail('There are no saved addresses to remove.');

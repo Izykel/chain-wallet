@@ -3,7 +3,7 @@
 A responsive Web3 wallet web app built from the **chain-wallet** Figma file (Home, Card, Wallet, Profile) plus Invest/Earn, Add Balance, Withdraw, identity verification and an Admin console.
 
 - **Stack:** React 18 + TypeScript + Vite + React Router. Plain CSS with design tokens taken from the Figma design system (no UI framework).
-- **Data:** an in-browser mock backend (persisted to `localStorage`, synced across tabs). Every money flow goes through admin approval, as required for an unfunded startup.
+- **Data:** a **Supabase backend** (Postgres + Auth + Realtime + an Edge Function) when `VITE_SUPABASE_*` is set; otherwise an in-browser demo backend (persisted to `localStorage`). Every money flow goes through admin approval, as required for an unfunded startup.
 - **Market data:** CoinGecko (prices, 24h change, live coin icons, FX) + Coinbase Exchange WebSocket (tick-by-tick prices). Both work without keys.
 
 ## Quick start
@@ -44,6 +44,30 @@ Reset at any time: Profile → Security & privacy → *Reset demo data* (or Admi
 
 UX: toasts for every action, loading spinners on every async action and lazy-loaded route, hover/press states, 300ms pill-nav transition from the design, accessible dialogs (focus trap, Esc, focus return), skip link, semantic landmarks, `prefers-reduced-motion` support. Responsive: pill navigation on phones/tablets, sidebar on desktop (≥1024px), two-column layouts from 768px.
 
+## Backend (Supabase)
+
+With `VITE_SUPABASE_URL` and `VITE_SUPABASE_PUBLISHABLE_KEY` set, the app uses the Supabase project instead of the browser demo:
+
+- **Accounts:** Supabase Auth (email + password). A database trigger creates the profile, credits the sign-up bonus and links the referrer.
+- **Balances can't be edited from the browser.** Tables are read-only to the app (row-level security: each user reads only their own rows). Every change is a Postgres function in [`supabase/migrations`](supabase/migrations) that validates the request and locks the account row, so two requests at once can't spend the same money twice.
+- **Trades are priced on the server.** Buy/sell/swap calls the [`trade`](supabase/functions/trade/index.ts) Edge Function, which fetches the live price (Coinbase, then CoinGecko) and refuses the trade if it moved more than 2% from the quote the user saw.
+- **Live updates:** Realtime pushes changes, so an admin approval shows up in the user's app straight away.
+- **Admin console:** needs both an account flagged as admin **and** the admin passcode. The passcode is stored only as a bcrypt hash in the database (never in the app or this repo); five wrong tries lock it for 15 minutes, and every unlock is in the audit log. Sessions last 12 hours.
+
+One-time setup in the Supabase dashboard / SQL editor:
+
+```sql
+-- Make your account an admin (after signing up in the app):
+update public.profiles set is_admin = true where email = 'you@example.com';
+
+-- Set or change the admin passcode:
+insert into private.admin_config (id, passcode_hash)
+values (1, extensions.crypt('your-passcode', extensions.gen_salt('bf')))
+on conflict (id) do update set passcode_hash = excluded.passcode_hash;
+```
+
+**Email:** Supabase's built-in mailer only sends to members of your Supabase team, so sign-ups from anyone else fail while *Confirm email* is on. Either add custom SMTP (Authentication → Emails → SMTP settings, e.g. Resend, Postmark, SendGrid) — recommended — or turn off *Confirm email* (Authentication → Sign In / Providers → Email) for testing.
+
 ## API keys & environment
 
 All variables are optional (see `.env.example`).
@@ -55,7 +79,8 @@ All variables are optional (see `.env.example`).
 | `VITE_FINNHUB_API_KEY` | Free [Finnhub](https://finnhub.io) key for **live stock prices** (and Finnhub logos) on Home → Assets → Stocks, refreshed every 60s. Without it, stocks show fixed reference prices, labelled as such. Company logos load without a key from Financial Modeling Prep's public image endpoint. |
 | `VITE_ENABLE_COINBASE_WS` | `false` to disable the Coinbase live-tick WebSocket. |
 | `VITE_HOT_WALLET_BTC` / `_EVM` / `_SOL` | Starting deposit addresses (EVM is used for ETH, BNB, USDT and USDC). These are the only addresses users are shown; they can't be changed from the app (Admin → Settings only monitors them). Change them here and redeploy. **These are demo placeholders: replace them before accepting real funds.** |
-| `VITE_ADMIN_PASSCODE` | Demo-only gate for `/admin`. |
+| `VITE_SUPABASE_URL` / `VITE_SUPABASE_PUBLISHABLE_KEY` | Supabase project. Set both to use the backend; leave empty for the browser demo. |
+| `VITE_ADMIN_PASSCODE` | Demo mode only: gate for `/admin`. Ignored with Supabase (the passcode is checked on the server). |
 
 ## Folder structure
 
@@ -90,9 +115,9 @@ src/
 
 ## Going to production
 
-This build is deliberately backend-agnostic. Before handling real money:
+The Supabase backend handles accounts, balances, approvals and admin access on the server. Before handling real money:
 
-- **Backend & auth:** move `lib/actions.ts` logic to a server (e.g. Supabase/Postgres or a Node API) with real authentication and role-based admin access. Never trust balances computed in the browser.
+- **Email:** set up custom SMTP so confirmation and password emails reach every user.
 - **Custody:** generate per-user deposit addresses and watch chains (e.g. Alchemy, Tatum, BlockCypher webhooks) instead of a shared hot wallet + manual tx hashes; keep signing keys server-side (HSM/MPC).
 - **Card payments:** plug a PCI-compliant hosted checkout (Stripe, Paystack, Flutterwave) into the Bank card step; confirm via webhook before admins approve.
 - **KYC:** upload documents to a provider (Smile ID, Sumsub, Persona) — the demo stores only file names.

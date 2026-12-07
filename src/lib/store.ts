@@ -5,6 +5,7 @@
  */
 import type { AppState } from '../types';
 import { createSeed, makeReferralCode } from './seed';
+import { REMOTE } from './supabase';
 
 const STORAGE_KEY = 'chain-wallet:state:v1';
 type Listener = () => void;
@@ -76,7 +77,25 @@ function migrate(parsed: AppState | null): AppState | null {
   return s.version === 5 ? s : null;
 }
 
-let state: AppState = load();
+/** Backend mode starts empty; ./remote.ts fills it from Supabase once the saved sign-in is checked. */
+export function emptyState(booting: boolean): AppState {
+  const seed = createSeed();
+  return {
+    ...seed,
+    session: { userId: null, adminUnlocked: false, booting },
+    users: [],
+    deposits: [],
+    withdrawals: [],
+    kyc: [],
+    investments: [],
+    transactions: [],
+    notifications: [],
+    audit: [],
+    broadcasts: [],
+  };
+}
+
+let state: AppState = REMOTE ? emptyState(true) : load();
 const listeners = new Set<Listener>();
 
 function emit() {
@@ -89,6 +108,7 @@ export function getState(): AppState {
 
 export function setState(updater: (s: AppState) => AppState): void {
   state = updater(state);
+  if (REMOTE) return emit(); // the server is the source of truth; nothing is saved in the browser
   try {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
   } catch {
@@ -108,7 +128,8 @@ export function resetDemoData(): void {
 }
 
 // Keep tabs in sync (e.g. admin console open in another tab approves a deposit).
-if (typeof window !== 'undefined') {
+// Backend mode syncs through Supabase Realtime instead.
+if (typeof window !== 'undefined' && !REMOTE) {
   window.addEventListener('storage', (e) => {
     if (e.key === STORAGE_KEY && e.newValue) {
       try {

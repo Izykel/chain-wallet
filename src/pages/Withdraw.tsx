@@ -138,7 +138,7 @@ export default function Withdraw() {
                   <SelectField label="Asset" value={coin} onChange={(e) => setCoin(e.target.value)}>
                     {owned.map((c) => (
                       <option key={c.id} value={c.id}>
-                        {c.name} — {formatCrypto(user.holdings[c.id], c.symbol)}
+                        {c.name} · {formatCrypto(user.holdings[c.id], c.symbol)}
                       </option>
                     ))}
                   </SelectField>

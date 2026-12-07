@@ -69,7 +69,7 @@ export default function Verify() {
             <Icon name={verified ? 'check' : 'clock'} size={32} />
           </span>
           <h2 className="t-section">{verified ? 'You’re verified' : 'Verification under review'}</h2>
-          <p className="t-body muted">{verified ? 'Withdrawals and external sends are unlocked.' : 'Our team is reviewing your documents. We’ll notify you as soon as it’s done — usually within 24 hours.'}</p>
+          <p className="t-body muted">{verified ? 'Withdrawals and external sends are unlocked.' : 'Our team is reviewing your documents. We’ll notify you as soon as it’s done, usually within 24 hours.'}</p>
           {latest && (
             <div>
               <StatusBadge status={latest.status} />

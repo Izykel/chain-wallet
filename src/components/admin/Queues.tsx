@@ -136,7 +136,7 @@ export function DepositQueue() {
                         <CopyButton value={d.reference} label="Copy reference" what="Reference copied" />
                       </span>
                     ) : (
-                      '—'
+                      '–'
                     )}
                   </td>
                   <td data-label="Requested">{formatDate(d.createdAt, true)}</td>

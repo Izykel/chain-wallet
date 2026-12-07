@@ -13,6 +13,8 @@ import { lockAdmin, unlockAdmin } from '../lib/actions';
 import { useAction } from '../hooks/useAction';
 import { useAppState } from '../hooks/useAppState';
 import { Logo } from '../components/Logo';
+import { PageLoader } from '../components/Spinner';
+import { REMOTE } from '../lib/supabase';
 
 type Tab = 'overview' | 'kyc' | 'deposits' | 'withdrawals' | 'users' | 'notifications' | 'settings';
 
@@ -22,7 +24,8 @@ export default function Admin() {
   const tab = (params.get('tab') as Tab) || 'overview';
   const setTab = (t: Tab) => setParams({ tab: t });
 
-  if (!s.session.adminUnlocked) return <AdminGate />;
+  if (s.session.booting) return <PageLoader />;
+  if (!s.session.adminUnlocked) return <AdminGate signedIn={!!s.session.userId} />;
 
   const counts = {
     kyc: s.kyc.filter((k) => k.status === 'pending').length,
@@ -79,9 +82,28 @@ export default function Admin() {
   );
 }
 
-function AdminGate() {
+function AdminGate({ signedIn }: { signedIn: boolean }) {
   const [code, setCode] = useState('');
   const { run, pending } = useAction();
+  if (REMOTE && !signedIn) {
+    return (
+      <main className="auth">
+        <div className="auth__card stack-16">
+          <span className="big-icon big-icon--info">
+            <Icon name="shield" size={28} />
+          </span>
+          <h1 className="t-heading center">Admin console</h1>
+          <p className="t-body muted center">Sign in with your admin account first. You’ll enter the admin passcode next.</p>
+          <Link to="/signin" state={{ from: '/admin' }} className="btn btn--primary btn--lg btn--block">
+            Sign in
+          </Link>
+          <Link to="/" className="link-btn center">
+            Back to app
+          </Link>
+        </div>
+      </main>
+    );
+  }
   return (
     <main className="auth">
       <form className="auth__card stack-16" onSubmit={(e) => { e.preventDefault(); run('unlock', () => unlockAdmin(code)); }}>
@@ -90,7 +112,7 @@ function AdminGate() {
         </span>
         <h1 className="t-heading center">Admin console</h1>
         <p className="t-body muted center">Enter the admin passcode to review verifications, deposits and withdrawals.</p>
-        <TextField label="Passcode" type="password" value={code} onChange={(e) => setCode(e.target.value)} autoComplete="current-password" hint="Set with VITE_ADMIN_PASSCODE (see README)." />
+        <TextField label="Passcode" type="password" value={code} onChange={(e) => setCode(e.target.value)} autoComplete="current-password" hint={REMOTE ? 'Checked on the server. Five wrong tries locks it for 15 minutes.' : 'Set with VITE_ADMIN_PASSCODE (see README).'} />
         <Button type="submit" block size="lg" loading={pending === 'unlock'}>
           Unlock
         </Button>

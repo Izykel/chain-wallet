@@ -1,7 +1,8 @@
 import { useEffect } from 'react';
 import { Navigate, Outlet, useLocation } from 'react-router-dom';
 import { CARD_SETTLEMENT_MS, finalizeCardActivation } from '../lib/actions';
-import { useCurrentUser } from '../hooks/useAppState';
+import { useAppState, useCurrentUser } from '../hooks/useAppState';
+import { PageLoader } from './Spinner';
 import { BottomNav } from './BottomNav';
 import { Sidebar } from './Sidebar';
 import { Icon } from './Icon';
@@ -9,6 +10,7 @@ import { Icon } from './Icon';
 /** Authenticated user shell: sidebar on desktop, pill navigation on phones/tablets. */
 export function AppLayout() {
   const user = useCurrentUser();
+  const booting = useAppState().session.booting;
   const location = useLocation();
 
   // Simulated payment-processor confirmation for card activation (survives reloads).
@@ -24,6 +26,7 @@ export function AppLayout() {
     window.scrollTo({ top: 0 });
   }, [location.pathname]);
 
+  if (booting) return <PageLoader />;
   if (!user) return <Navigate to="/signin" replace state={{ from: location.pathname }} />;
 
   return (

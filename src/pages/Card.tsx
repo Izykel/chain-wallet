@@ -39,7 +39,7 @@ export default function Card() {
   }, [revealed]);
 
   const requireActive = () => {
-    toast.info(card.status === 'pending' ? 'Your card is still activating — almost there.' : 'Activate your card to use this.');
+    toast.info(card.status === 'pending' ? 'Your card is still activating. Almost there.' : 'Activate your card to use this.');
     return false;
   };
 
@@ -92,7 +92,7 @@ export default function Card() {
           {card.status === 'inactive' ? (
             <div className="activate-panel">
               <p className="t-section">Activate your crypto card</p>
-              <p className="t-body muted">Spend your wallet balance anywhere Visa is accepted. Activation is a one-time {fee === 0 ? 'step — free right now' : `fee of ${money(fee)}`}.</p>
+              <p className="t-body muted">Spend your wallet balance anywhere Visa is accepted. Activation is a one-time {fee === 0 ? 'step, free right now' : `fee of ${money(fee)}`}.</p>
               <ol className="steps" aria-label="Activation steps">
                 <li className="is-current">Pay activation</li>
                 <li>Payment confirmed</li>
@@ -195,7 +195,7 @@ export default function Card() {
           </div>
           <div>
             <dt>Charged</dt>
-            <dd>Once — no monthly fees</dd>
+            <dd>One-time, no monthly fees</dd>
           </div>
         </dl>
       </Modal>

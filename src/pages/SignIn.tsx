@@ -10,10 +10,12 @@ import { CURRENT_USER_ID } from '../lib/seed';
 import { useAction } from '../hooks/useAction';
 import { useAppState } from '../hooks/useAppState';
 import { Logo } from '../components/Logo';
+import { REMOTE } from '../lib/supabase';
 
 export default function SignIn() {
   const { users, settings } = useAppState();
   const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
   const navigate = useNavigate();
   const location = useLocation();
   const { run, pending } = useAction();
@@ -28,8 +30,10 @@ export default function SignIn() {
           <span>Chain Wallet</span>
         </div>
         <h1 className="t-heading center">A calmer way to manage money.</h1>
-        <p className="t-body muted center">Hold, swap and spend crypto — with a card that just works.</p>
+        <p className="t-body muted center">Hold, swap and spend crypto with a card that just works.</p>
 
+        {!REMOTE && (
+          <>
         <button
           className="account-pick"
           disabled={!!pending}
@@ -49,16 +53,19 @@ export default function SignIn() {
         <div className="auth__divider" role="separator">
           <span>or sign in with email</span>
         </div>
+          </>
+        )}
         <form
           className="stack-12"
           onSubmit={async (e) => {
             e.preventDefault();
-            const r = await run('email', () => signInWithEmail(email));
+            const r = await run('email', () => signInWithEmail(email, password));
             if (r.ok) navigate(from, { replace: true });
           }}
         >
           <TextField label="Email" type="email" autoComplete="email" inputMode="email" value={email} onChange={(e) => setEmail(e.target.value)} />
-          <Button type="submit" variant="secondary" block loading={pending === 'email'}>
+          {REMOTE && <TextField label="Password" type="password" autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} />}
+          <Button type="submit" variant={REMOTE ? 'primary' : 'secondary'} block loading={pending === 'email'}>
             Sign in
           </Button>
         </form>
@@ -68,7 +75,7 @@ export default function SignIn() {
             Create an account{(settings.signupBonusUsd ?? 0) > 0 ? ` and get ${formatMoney(settings.signupBonusUsd)}` : ''}
           </Link>
         </p>
-        <p className="t-caption muted center">Demo build — data is stored in this browser only. Wire real authentication before launch.</p>
+        {!REMOTE && <p className="t-caption muted center">Demo build: data is stored in this browser only. Wire real authentication before launch.</p>}
       </div>
     </main>
   );

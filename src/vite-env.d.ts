@@ -6,6 +6,8 @@ interface ImportMetaEnv {
   readonly VITE_ENABLE_COINBASE_WS?: string;
   readonly VITE_ADMIN_PASSCODE?: string;
   readonly VITE_FINNHUB_API_KEY?: string;
+  readonly VITE_SUPABASE_URL?: string;
+  readonly VITE_SUPABASE_PUBLISHABLE_KEY?: string;
   readonly [key: `VITE_HOT_WALLET_${string}`]: string | undefined;
 }
 

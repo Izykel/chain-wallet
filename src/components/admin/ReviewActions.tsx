@@ -50,7 +50,7 @@ export function ReviewActions({
           </div>
         }
       >
-        <TextArea label="Reason" rows={3} value={note} onChange={(e) => setNote(e.target.value)} placeholder="e.g. Document image is blurry — please retake it." />
+        <TextArea label="Reason" rows={3} value={note} onChange={(e) => setNote(e.target.value)} placeholder="e.g. The document photo is blurry. Please retake it." />
       </Modal>
     </div>
   );
