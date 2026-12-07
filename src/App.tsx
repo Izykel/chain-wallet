@@ -13,6 +13,7 @@ const AddBalance = lazy(() => import('./pages/AddBalance'));
 const Withdraw = lazy(() => import('./pages/Withdraw'));
 const Verify = lazy(() => import('./pages/Verify'));
 const Markets = lazy(() => import('./pages/Markets'));
+const Coin = lazy(() => import('./pages/Coin'));
 const Activity = lazy(() => import('./pages/Activity'));
 const Admin = lazy(() => import('./pages/Admin'));
 const SignIn = lazy(() => import('./pages/SignIn'));
@@ -43,6 +44,7 @@ export default function App() {
           <Route path="withdraw" element={<Withdraw />} />
           <Route path="verify" element={<Verify />} />
           <Route path="markets" element={<Markets />} />
+          <Route path="coin/:id" element={<Coin />} />
           <Route path="activity" element={<Activity />} />
           <Route path="refer" element={<Refer />} />
         </Route>

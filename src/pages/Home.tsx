@@ -99,7 +99,7 @@ export default function Home() {
               <>
                 <div className="list-card">
                   {cryptoRows.map((m) => (
-                    <AssetRow key={m.id} market={m} amount={(user.holdings[m.id] ?? 0) > 0 ? user.holdings[m.id] : undefined} value={money(m.price)} onClick={() => navigate('/markets')} />
+                    <AssetRow key={m.id} market={m} amount={(user.holdings[m.id] ?? 0) > 0 ? user.holdings[m.id] : undefined} value={money(m.price)} onClick={() => navigate(`/coin/${m.id}`)} />
                   ))}
                 </div>
                 <p className="t-caption muted assets-note" aria-live="polite">

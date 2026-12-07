@@ -11,9 +11,9 @@ import { TextField, Toggle } from '../Field';
 import { DepositAddressesPanel } from './DepositAddressesPanel';
 
 const SEASONS = [
-  { label: 'Harmattan season', rate: 1, days: 90 },
-  { label: 'Festive season', rate: 1.5, days: 60 },
-  { label: 'Rainy season', rate: 0.8, days: 90 },
+  { label: 'Altcoin season', rate: 1.5, days: 60 },
+  { label: 'Bitcoin season', rate: 1, days: 90 },
+  { label: 'Neutral zone', rate: 0.8, days: 90 },
 ];
 
 export function SettingsPanel() {

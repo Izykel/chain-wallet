@@ -99,13 +99,15 @@ export function PricesProvider({ children }: { children: ReactNode }) {
     // Throttle ticks into one state update per second.
     const pending: Record<string, number> = {};
     const flush = setInterval(() => {
-      const keys = Object.keys(pending);
-      if (!keys.length) return;
+      // Take the batch out *before* updating state: React may run the updater twice
+      // (StrictMode), so it must not consume `pending` itself.
+      const batch = { ...pending };
+      for (const k of Object.keys(batch)) delete pending[k];
+      if (!Object.keys(batch).length) return;
       setMarkets((prev) => {
         const next = { ...prev };
-        for (const k of keys) {
-          next[k] = { ...next[k], price: pending[k] };
-          delete pending[k];
+        for (const [k, price] of Object.entries(batch)) {
+          if (next[k] && Number.isFinite(price)) next[k] = { ...next[k], price };
         }
         return next;
       });

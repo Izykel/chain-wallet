@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { AssetRow } from '../components/AssetRow';
 import { Button } from '../components/Button';
 import { PageHeader } from '../components/PageHeader';
@@ -14,6 +15,7 @@ import type { CoinMarket } from '../types';
 export default function Markets() {
   const { markets, status, lastUpdated, refresh } = usePrices();
   const money = useMoney();
+  const navigate = useNavigate();
   const [tab, setTab] = useState<'supported' | 'top'>('supported');
   const [top, setTop] = useState<CoinMarket[] | null>(null);
   const [topError, setTopError] = useState(false);
@@ -61,7 +63,7 @@ export default function Markets() {
         ) : (
           <div className="list-card market-grid">
             {list.map((m) => (
-              <AssetRow key={m.id} market={m} value={money(m.price)} />
+              <AssetRow key={m.id} market={m} value={money(m.price)} onClick={tab === 'supported' ? () => navigate(`/coin/${m.id}`) : undefined} />
             ))}
           </div>
         )}

@@ -57,7 +57,7 @@ function user(partial: Partial<User> & Pick<User, 'id' | 'name' | 'email'>): Use
 export function createSeed(): AppState {
   const now = Date.now();
   return {
-    version: 4,
+    version: 5,
     session: { userId: null, adminUnlocked: false },
     users: [
       user({
@@ -90,7 +90,7 @@ export function createSeed(): AppState {
       { id: 'k_seed1', userId: 'u_amaka', fullName: 'Amaka Chioma Obi', dob: '1994-03-11', country: 'Nigeria', address: '12 Admiralty Way, Lekki, Lagos', docType: 'national_id', docNumber: 'NIN-48201937', docFileName: 'amaka-nin-front.jpg', selfieFileName: 'amaka-selfie.jpg', status: 'pending', createdAt: now - 8 * 3600_000 },
     ],
     investments: [
-      { id: 'i_seed1', userId: 'u_tunde', principal: 2000, ratePct: 1, periodDays: 90, season: 'Harmattan season', startedAt: now - 40 * DAY, status: 'active' },
+      { id: 'i_seed1', userId: 'u_tunde', principal: 2000, ratePct: 1, periodDays: 90, season: 'Bitcoin season', startedAt: now - 40 * DAY, status: 'active' },
     ],
     transactions: [
       { id: 't_seed1', userId: CURRENT_USER_ID, type: 'deposit', title: 'Deposit · Bank card', detail: 'Approved by Chain Wallet', usd: 5000, status: 'completed', createdAt: now - 12 * DAY },
@@ -104,7 +104,7 @@ export function createSeed(): AppState {
       cardPromoFree: false,
       earnRatePct: 1,
       earnPeriodDays: 90,
-      seasonLabel: 'Harmattan season',
+      seasonLabel: 'Bitcoin season',
       minWithdrawalUsd: 10,
       swapFeePct: 0.3,
       signupBonusUsd: 10,

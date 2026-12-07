@@ -5,6 +5,7 @@ const LOCALE: Record<Currency, string> = { USD: 'en-US', EUR: 'de-DE', GBP: 'en-
 /** Format a USD amount in the user's display currency. */
 export function formatMoney(usd: number, currency: Currency = 'USD', fx = 1, opts: { compact?: boolean } = {}): string {
   const value = usd * fx;
+  if (!Number.isFinite(value)) return '—'; // never show "$NaN" if a price is missing
   return new Intl.NumberFormat(LOCALE[currency], {
     style: 'currency',
     currency,

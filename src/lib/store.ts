@@ -27,6 +27,12 @@ function load(): AppState {
   return createSeed();
 }
 
+const OLD_SEASONS: Record<string, string> = {
+  'Harmattan season': 'Bitcoin season',
+  'Festive season': 'Altcoin season',
+  'Rainy season': 'Neutral zone',
+};
+
 /** Upgrade saved data from older app versions instead of wiping the user's demo progress. */
 function migrate(parsed: AppState | null): AppState | null {
   if (!parsed || typeof parsed.version !== 'number') return null;
@@ -57,7 +63,17 @@ function migrate(parsed: AppState | null): AppState | null {
     const seedGender = Object.fromEntries(createSeed().users.map((u) => [u.id, u.gender]));
     s = { ...s, version: 4, users: s.users.map((u) => ({ ...u, gender: u.gender ?? seedGender[u.id] })) };
   }
-  return s.version === 4 ? s : null;
+  if (s.version === 4) {
+    // v5 renames the stake seasons to market cycles.
+    const rename = (name: string) => OLD_SEASONS[name] ?? name;
+    s = {
+      ...s,
+      version: 5,
+      settings: { ...s.settings, seasonLabel: rename(s.settings.seasonLabel) },
+      investments: s.investments.map((i) => ({ ...i, season: rename(i.season) })),
+    };
+  }
+  return s.version === 5 ? s : null;
 }
 
 let state: AppState = load();

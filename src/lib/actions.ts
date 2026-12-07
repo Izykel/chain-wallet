@@ -416,11 +416,12 @@ export async function swapAssets(userId: string, from: AssetId, to: AssetId, amo
   setState((s) => ({
     ...patchUser(s, userId, (u) => adjust(adjust(u, from, -amountFrom), to, amountTo)),
     transactions: [
-      tx({ userId, type: 'swap', title: `Swap ${assetLabel(from)} → ${assetLabel(to)}`, detail: `${roundCoin(amountTo)} ${assetLabel(to)} received`, usd: -usd * fee, status: 'completed' }),
+      tx({ userId, type: 'swap', title: from === 'usd' ? `Bought ${assetLabel(to)}` : to === 'usd' ? `Sold ${assetLabel(from)}` : `Swap ${assetLabel(from)} → ${assetLabel(to)}`, detail: `${roundCoin(amountTo)} ${assetLabel(to)} received`, usd: -usd * fee, status: 'completed' }),
       ...s.transactions,
     ],
   }));
-  return { ok: true, message: `Swapped to ${roundCoin(amountTo)} ${assetLabel(to)}` };
+  const message = from === 'usd' ? `Bought ${roundCoin(amountTo)} ${assetLabel(to)}` : to === 'usd' ? `Sold ${roundCoin(amountFrom)} ${assetLabel(from)} for $${roundUsd(amountTo).toLocaleString('en-US')}` : `Swapped to ${roundCoin(amountTo)} ${assetLabel(to)}`;
+  return { ok: true, message };
 }
 
 // ---------------------------------------------------------------- earn

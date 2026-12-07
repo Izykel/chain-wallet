@@ -36,11 +36,11 @@ export function BalanceCard({ total, currency, loading }: BalanceCardProps) {
   }, [menu]);
 
   return (
-    <section className="balance" aria-label="Spot wallet balance">
+    <section className="balance" aria-label="Total balance">
       <div className="balance__layer balance__layer--orange" aria-hidden />
       <div className="balance__layer balance__layer--periwinkle" aria-hidden />
       <div className="balance__card">
-        <p className="balance__label">Spot Wallet Value</p>
+        <p className="balance__label">Total Balance</p>
         <p className={`balance__value ${loading ? 'is-loading' : ''}`} aria-live="polite">
           {total}
         </p>
