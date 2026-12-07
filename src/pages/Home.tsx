@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { ActionTiles } from '../components/ActionTiles';
+import { ActionCircles } from '../components/ActionTiles';
 import { AssetRow } from '../components/AssetRow';
 import { Avatar } from '../components/Avatar';
 import { BalanceCard } from '../components/BalanceCard';
@@ -58,12 +58,12 @@ export default function Home() {
       <div className="grid-2">
         <div className="stack-20">
           <BalanceCard total={money(total)} currency={user.prefs.currency} loading={status === 'loading'} />
-          <ActionTiles
+          <ActionCircles
             label="Money movement"
             items={[
-              { key: 'withdraw', label: 'Withdraw', icon: 'up', onClick: () => navigate('/withdraw') },
-              { key: 'deposit', label: 'Deposit', icon: 'down', onClick: () => navigate('/add-balance') },
-              { key: 'earn', label: 'Invest/Earn', icon: 'earn', onClick: () => navigate('/earn') },
+              { key: 'deposit', label: 'Deposit', icon: 'deposit', onClick: () => navigate('/add-balance') },
+              { key: 'withdraw', label: 'Withdraw', icon: 'withdraw', onClick: () => navigate('/withdraw') },
+              { key: 'stake', label: 'Stake & earn', icon: 'stake', onClick: () => navigate('/earn') },
             ]}
           />
         </div>

@@ -187,7 +187,6 @@ function CardDeposit() {
 
 function CryptoDeposit({ initialCoin }: { initialCoin?: string }) {
   const user = useUser();
-  const { settings } = useAppState();
   const { prices } = usePrices();
   const money = useMoney();
   const { run, pending } = useAction();
@@ -196,7 +195,7 @@ function CryptoDeposit({ initialCoin }: { initialCoin?: string }) {
   const [txHash, setTxHash] = useState('');
   const [touched, setTouched] = useState(false);
   const meta = coinMeta(coin)!;
-  const address = depositAddress(coin, settings.depositAddresses);
+  const address = depositAddress(coin);
   const amount = parseAmount(amountStr);
   const usd = (amount || 0) * (prices[coin] ?? 0);
   const errors = useMemo(
@@ -251,7 +250,6 @@ function CryptoDeposit({ initialCoin }: { initialCoin?: string }) {
 
 function WalletDeposit({ connected }: { connected?: string }) {
   const user = useUser();
-  const { settings } = useAppState();
   const toast = useToast();
   const { prices } = usePrices();
   const money = useMoney();
@@ -294,7 +292,7 @@ function WalletDeposit({ connected }: { connected?: string }) {
   const isBsc = chain === '0x38';
   const asset = isBsc ? 'binancecoin' : 'ethereum';
   const symbol = isBsc ? 'BNB' : 'ETH';
-  const hotWallet = depositAddress(asset, settings.depositAddresses);
+  const hotWallet = depositAddress(asset);
   const amount = parseAmount(amountStr);
   const usd = (amount || 0) * (prices[asset] ?? 0);
 

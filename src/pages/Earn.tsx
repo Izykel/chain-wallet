@@ -58,7 +58,7 @@ export default function Earn() {
 
   return (
     <div>
-      <PageHeader title="Invest / Earn" subtitle="Put idle balance to work. Withdraw anytime." back />
+      <PageHeader title="Stake &amp; earn" subtitle="Stake idle balance and earn. Unstake anytime." back />
 
       <div className="earn-hero">
         <div>
@@ -74,7 +74,7 @@ export default function Earn() {
       <div className="grid-2 mt-20">
         <section className="panel" aria-labelledby="inv-h">
           <h2 id="inv-h" className="t-section">
-            Invest
+            Stake
           </h2>
           <p className="t-body muted">Wallet balance: {money(user.usd)}</p>
           <form className="stack-16 mt-12" onSubmit={(e) => { e.preventDefault(); submit(); }}>
@@ -85,7 +85,7 @@ export default function Earn() {
               value={amountStr}
               onChange={(e) => setAmountStr(e.target.value)}
               error={touched ? error : undefined}
-              hint={projected > 0 ? `You’ll earn about ${money(projected)} every ${settings.earnPeriodDays} days` : 'Invest any amount, or all of it.'}
+              hint={projected > 0 ? `You’ll earn about ${money(projected)} every ${settings.earnPeriodDays} days` : 'Stake any amount, or all of it.'}
               trailing={
                 <button type="button" className="chip-btn" onClick={() => setAmountStr(user.usd.toFixed(2))}>
                   All
@@ -100,16 +100,16 @@ export default function Earn() {
               ))}
             </div>
             <Button type="submit" block size="lg" loading={pending === 'invest'} disabled={user.status === 'suspended'}>
-              Invest {amount > 0 ? money(amount) : ''}
+              Stake {amount > 0 ? money(amount) : ''}
             </Button>
-            <p className="t-caption muted">Rate and duration are locked for each investment when you make it. Season rates are set by Chain Wallet and can change for new investments.</p>
+            <p className="t-caption muted">Rate and duration are locked for each stake when you make it. Season rates are set by Chain Wallet and can change for new stakes.</p>
           </form>
         </section>
 
         <section aria-labelledby="pos-h">
           <div className="summary-card">
             <div>
-              <p className="t-caption muted">Invested value</p>
+              <p className="t-caption muted">Staked value</p>
               <p className="t-section tabular">{money(totalValue)}</p>
             </div>
             <div>
@@ -136,12 +136,12 @@ export default function Earn() {
                   })
                 }
               >
-                Withdraw all
+                Unstake all
               </Button>
             )}
           </div>
           {active.length === 0 ? (
-            <EmptyState icon="earn" title="No active investments" body="Invest from your wallet balance to start earning." />
+            <EmptyState icon="earn" title="Nothing staked yet" body="Stake from your wallet balance to start earning." />
           ) : (
             <ul className="stack-12">
               {active.map((i) => {
@@ -156,7 +156,7 @@ export default function Earn() {
                         </p>
                       </div>
                       <Button size="sm" variant="secondary" onClick={() => openWithdraw(i)}>
-                        Withdraw
+                        Unstake
                       </Button>
                     </div>
                     <div className="progress" role="progressbar" aria-valuenow={Math.round(progress * 100)} aria-valuemin={0} aria-valuemax={100} aria-label="Current period progress">
@@ -191,7 +191,7 @@ export default function Earn() {
       <Modal
         open={!!withdrawing}
         onClose={() => setWithdrawing(null)}
-        title="Withdraw to wallet"
+        title="Unstake to wallet"
         description="Funds return to your wallet balance instantly."
         size="sm"
         footer={
@@ -206,7 +206,7 @@ export default function Earn() {
             }}
             disabled={!!wError}
           >
-            Withdraw {wAll ? 'all' : wAmount > 0 ? money(Math.min(wAmount, wValue)) : ''}
+            Unstake {wAll ? 'all' : wAmount > 0 ? money(Math.min(wAmount, wValue)) : ''}
           </Button>
         }
       >

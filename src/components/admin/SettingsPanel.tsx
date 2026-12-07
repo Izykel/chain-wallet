@@ -47,7 +47,7 @@ export function SettingsPanel() {
       </section>
 
       <section className="panel stack-16">
-        <h2 className="t-section">Invest / Earn</h2>
+        <h2 className="t-section">Stake &amp; earn</h2>
         <div className="quick-amounts" role="group" aria-label="Season presets">
           {SEASONS.map((s) => (
             <button key={s.label} type="button" className="chip-btn chip-btn--outline" onClick={() => setEarn({ rate: String(s.rate), days: String(s.days), season: s.label })}>

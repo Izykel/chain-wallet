@@ -1,3 +1,4 @@
+import type { CSSProperties } from 'react';
 import up from '../assets/icons/up.svg';
 import down from '../assets/icons/down.svg';
 import earn from '../assets/icons/earn.svg';
@@ -138,6 +139,26 @@ const EXTRA: Record<string, JSX.Element> = {
     </>
   ),
   share: <path d="M12 15V4M8 8l4-4 4 4M5 13v6a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-6" />,
+  sun: (
+    <>
+      <circle cx="12" cy="12" r="4" />
+      <path d="M12 2.5v2M12 19.5v2M4.6 4.6l1.4 1.4M18 18l1.4 1.4M2.5 12h2M19.5 12h2M4.6 19.4L6 18M18 6l1.4-1.4" />
+    </>
+  ),
+  moon: <path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z" />,
+  // Money-movement glyphs for the Home action row: the tray baseline reads as "your wallet",
+  // the arrow shows the direction money moves (the pattern most wallet apps use).
+  deposit: <path d="M12 4v11M7.5 10.5L12 15l4.5-4.5M5 19.5h14" />,
+  withdraw: <path d="M12 15V4M7.5 8.5L12 4l4.5 4.5M5 19.5h14" />,
+  // Stacked coins with a rising arrow: staking a balance and watching it grow.
+  stake: (
+    <>
+      <ellipse cx="9" cy="6.5" rx="6" ry="2.5" />
+      <path d="M3 6.5v5c0 1.4 2.7 2.5 6 2.5s6-1.1 6-2.5v-5" />
+      <path d="M3 11.5v5c0 1.4 2.7 2.5 6 2.5 1 0 2-.1 2.8-.3" />
+      <path d="M15.5 20l5-5M17 15h3.5v3.5" />
+    </>
+  ),
   upload: <path d="M12 16V4M7 9l5-5 5 5M4 16v3a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-3" />,
 };
 
@@ -150,8 +171,38 @@ interface IconProps {
   label?: string;
 }
 
+/** Single-colour Figma icons → the theme token their baked-in colour came from. */
+const TONE: Partial<Record<keyof typeof FIGMA, 'blue' | 'ink' | 'navy' | 'muted' | 'positive'>> = {
+  up: 'blue',
+  down: 'blue',
+  earn: 'blue',
+  eye: 'blue',
+  freeze: 'blue',
+  settingsBlue: 'blue',
+  bellBlue: 'ink',
+  copy: 'ink',
+  plus: 'navy',
+  bell: 'muted',
+  chevron: 'muted',
+  help: 'muted',
+  logout: 'muted',
+  profile: 'muted',
+  settings: 'muted',
+  shield: 'muted',
+  navHome: 'muted',
+  navProfile: 'muted',
+  navCard: 'muted',
+  navWallet: 'muted',
+  check: 'positive',
+};
+
 export function Icon({ name, size = 24, className, label }: IconProps) {
   const a11y = label ? { role: 'img', 'aria-label': label } : { 'aria-hidden': true as const };
+  const tone = TONE[name as keyof typeof FIGMA];
+  if (tone) {
+    const style = { width: size, height: size, '--icon': `url("${FIGMA[name as keyof typeof FIGMA]}")` } as CSSProperties;
+    return <span className={`icon icon--${tone}${className ? ` ${className}` : ''}`} style={style} {...a11y} />;
+  }
   if (name in FIGMA) {
     return <img src={FIGMA[name as keyof typeof FIGMA]} width={size} height={size} alt={label ?? ''} className={className} draggable={false} {...(label ? {} : { 'aria-hidden': true })} />;
   }

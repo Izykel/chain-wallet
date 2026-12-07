@@ -9,6 +9,7 @@ import { formatMoney } from '../lib/format';
 import { useAction } from '../hooks/useAction';
 import { useAppState } from '../hooks/useAppState';
 import type { Gender } from '../types';
+import { Logo } from '../components/Logo';
 
 export default function Register() {
   const { settings } = useAppState();
@@ -39,7 +40,7 @@ export default function Register() {
     <main className="auth">
       <form className="auth__card" onSubmit={(e) => { e.preventDefault(); submit(); }} noValidate>
         <div className="brand brand--center">
-          <img src="/favicon.svg" width={40} height={40} alt="" />
+          <Logo size={44} />
           <span>Chain Wallet</span>
         </div>
         <h1 className="t-heading center">Create your account</h1>

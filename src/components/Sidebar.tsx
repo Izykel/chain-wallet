@@ -1,9 +1,11 @@
 import { NavLink } from 'react-router-dom';
+import { useTheme } from '../hooks/useTheme';
 import { Icon } from './Icon';
 import { NAV_TABS } from './BottomNav';
+import { Logo } from './Logo';
 
 const MORE = [
-  { to: '/earn', label: 'Invest / Earn', icon: 'earn' as const },
+  { to: '/earn', label: 'Stake & earn', icon: 'stake' as const },
   { to: '/add-balance', label: 'Add Balance', icon: 'down' as const },
   { to: '/withdraw', label: 'Withdraw', icon: 'up' as const },
   { to: '/refer', label: 'Refer & earn', icon: 'gift' as const },
@@ -12,10 +14,11 @@ const MORE = [
 ];
 
 export function Sidebar() {
+  const { theme, toggle } = useTheme();
   return (
     <aside className="sidebar" aria-label="Sidebar">
       <div className="brand">
-        <img src="/favicon.svg" width={32} height={32} alt="" />
+        <Logo size={36} />
         <span>Chain Wallet</span>
       </div>
       <nav className="sidebar__nav" aria-label="Primary">
@@ -39,6 +42,12 @@ export function Sidebar() {
           </NavLink>
         ))}
       </nav>
+      <button className="side-link side-link--secondary sidebar__theme" onClick={toggle} aria-pressed={theme === 'dark'}>
+        <span className="side-link__glyph">
+          <Icon name={theme === 'dark' ? 'sun' : 'moon'} size={20} />
+        </span>
+        <span>{theme === 'dark' ? 'Light mode' : 'Dark mode'}</span>
+      </button>
     </aside>
   );
 }

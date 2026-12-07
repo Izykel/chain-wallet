@@ -1,105 +1,122 @@
-import { useEffect, useState } from 'react';
-import { updateDepositAddresses } from '../../lib/actions';
+import { clearSavedDepositAddresses } from '../../lib/actions';
 import { DEPOSIT_COINS } from '../../lib/coins';
-import { DEFAULT_DEPOSIT_ADDRESSES, depositAddress, isPlausibleAddress } from '../../lib/hotWallet';
+import { timeAgo } from '../../lib/format';
+import { depositAddress, isPlaceholderAddress } from '../../lib/hotWallet';
 import { useAction } from '../../hooks/useAction';
 import { useAppState } from '../../hooks/useAppState';
 import { Button } from '../Button';
 import { CoinIcon } from '../CoinIcon';
-import { TextField } from '../Field';
+import { CopyButton } from '../CopyButton';
 import { Icon } from '../Icon';
-import { Modal } from '../Modal';
+import { StatusBadge } from '../StatusBadge';
 
-const current = (overrides?: Record<string, string>) => Object.fromEntries(DEPOSIT_COINS.map((c) => [c.id, depositAddress(c.id, overrides)]));
+const WATCHED = /deposit address/i;
 
-/** Admin editor for the deposit address shown to users for each supported coin. */
+/**
+ * Read-only monitor for the deposit addresses users are shown. Addresses come from .env at
+ * build time and can't be edited here, so a hijacked admin session can't redirect deposits.
+ * Anything that tries to change them (or addresses saved by an older version) is flagged.
+ */
 export function DepositAddressesPanel() {
-  const { settings } = useAppState();
+  const { settings, audit } = useAppState();
   const { run, pending } = useAction();
-  const saved = current(settings.depositAddresses);
-  const [draft, setDraft] = useState<Record<string, string>>(saved);
-  const [confirming, setConfirming] = useState(false);
-
-  // Pick up changes made in another tab.
-  useEffect(() => setDraft(current(settings.depositAddresses)), [settings.depositAddresses]);
-
-  const errors = Object.fromEntries(
-    DEPOSIT_COINS.map((c) => {
-      const v = (draft[c.id] ?? '').trim();
-      return [c.id, !v ? 'Required.' : isPlausibleAddress(c.id, v) ? undefined : `Not a valid ${c.network} address.`];
-    }),
-  );
-  const changed = DEPOSIT_COINS.filter((c) => (draft[c.id] ?? '').trim() !== saved[c.id]);
-  const invalid = Object.values(errors).some(Boolean);
+  const saved = settings.depositAddresses ?? {};
+  const tampered = DEPOSIT_COINS.filter((c) => saved[c.id]?.trim() && saved[c.id].trim() !== depositAddress(c.id));
+  const events = audit.filter((a) => WATCHED.test(a.action)).slice(0, 5);
+  const placeholders = DEPOSIT_COINS.filter((c) => isPlaceholderAddress(depositAddress(c.id)));
 
   return (
     <section className="panel stack-16 admin-settings__wide" aria-labelledby="addr-h">
-      <div>
-        <h2 id="addr-h" className="t-section">
-          Deposit addresses
-        </h2>
-        <p className="t-body muted">Users see these on Receive and Add Balance → Deposit crypto. Only wallets you control: anything sent to a wrong address is lost.</p>
-      </div>
-      <div className="addr-grid">
-        {DEPOSIT_COINS.map((c) => (
-          <div key={c.id} className="addr-field">
-            <CoinIcon coinId={c.id} size={36} />
-            <TextField
-              label={`${c.name} (${c.symbol}) · ${c.network}`}
-              value={draft[c.id] ?? ''}
-              onChange={(e) => setDraft({ ...draft, [c.id]: e.target.value })}
-              error={errors[c.id]}
-              spellCheck={false}
-              autoComplete="off"
-              hint={draft[c.id]?.trim() === DEFAULT_DEPOSIT_ADDRESSES[c.id] ? 'Demo default from .env, replace before going live' : undefined}
-            />
-          </div>
-        ))}
-      </div>
-      <div className="row-gap row-gap--sm">
-        <Button disabled={!changed.length || invalid} onClick={() => setConfirming(true)}>
-          Review {changed.length || ''} change{changed.length === 1 ? '' : 's'}
+      <div className="row-between addr-head">
+        <div>
+          <h2 id="addr-h" className="t-section">
+            Deposit addresses
+          </h2>
+          <p className="t-body muted">Monitoring only. These are the addresses users see on Receive and Add Balance, fixed from the server’s .env.</p>
+        </div>
+        <Button variant="secondary" disabled title="Editing is turned off" icon={<Icon name="lock" size={18} />}>
+          Editing locked
         </Button>
-        {changed.length > 0 && (
-          <Button variant="ghost" onClick={() => setDraft(saved)}>
-            Discard
-          </Button>
-        )}
       </div>
 
-      <Modal
-        open={confirming}
-        onClose={() => setConfirming(false)}
-        title="Change deposit addresses?"
-        description="Users will be shown the new addresses straight away."
-        size="sm"
-        footer={
-          <Button
-            block
-            loading={pending === 'addresses'}
-            onClick={async () => {
-              const r = await run('addresses', () => updateDepositAddresses(draft));
-              if (r.ok) setConfirming(false);
-            }}
-          >
-            Confirm change
-          </Button>
-        }
-      >
-        <ul className="stack-12">
-          {changed.map((c) => (
-            <li key={c.id} className="sent-item">
-              <p className="t-label ink">{c.symbol}</p>
-              <p className="t-caption muted addr-old">{saved[c.id]}</p>
-              <p className="t-caption ink addr-new">→ {draft[c.id].trim()}</p>
-            </li>
-          ))}
-        </ul>
-        <div className="callout callout--warning mt-16">
+      {tampered.length > 0 ? (
+        <div className="callout callout--negative" role="alert">
           <Icon name="alert" size={20} />
-          <p className="t-caption">Double-check each address on the wallet itself. Deposits already sent to an old address still arrive there.</p>
+          <div className="callout__body stack-8">
+            <p className="t-label">Someone saved different addresses for {tampered.map((c) => c.symbol).join(', ')}.</p>
+            <p className="t-caption">They are ignored: users still see the .env addresses below. Check who has admin access, then remove the saved values.</p>
+            <ul className="stack-4">
+              {tampered.map((c) => (
+                <li key={c.id} className="t-caption addr-old">
+                  {c.symbol}: {saved[c.id]}
+                </li>
+              ))}
+            </ul>
+            <div>
+              <Button size="sm" variant="secondary" loading={pending === 'clear'} onClick={() => run('clear', clearSavedDepositAddresses)}>
+                Remove saved values
+              </Button>
+            </div>
+          </div>
         </div>
-      </Modal>
+      ) : (
+        <div className="callout callout--positive">
+          <Icon name="shield" size={20} />
+          <p className="t-caption">All addresses match the server configuration. No changes detected.</p>
+        </div>
+      )}
+
+      <ul className="addr-list">
+        {DEPOSIT_COINS.map((c) => {
+          const addr = depositAddress(c.id);
+          const changed = tampered.includes(c);
+          return (
+            <li key={c.id} className="addr-item">
+              <CoinIcon coinId={c.id} size={36} />
+              <div className="addr-item__main">
+                <p className="t-label ink">
+                  {c.name} ({c.symbol}) <span className="t-caption muted">· {c.network}</span>
+                </p>
+                <code className="addr-item__value" title={addr}>
+                  <b>{addr.slice(0, 6)}</b>
+                  {addr.slice(6, -6)}
+                  <b>{addr.slice(-6)}</b>
+                </code>
+              </div>
+              {changed ? (
+                <StatusBadge tone="negative" label="Change blocked" />
+              ) : isPlaceholderAddress(addr) ? (
+                <StatusBadge tone="warning" label="Demo placeholder" />
+              ) : (
+                <StatusBadge tone="positive" label="Verified" />
+              )}
+              <CopyButton value={addr} label={`Copy ${c.symbol} address`} what={`${c.symbol} address copied`} />
+            </li>
+          );
+        })}
+      </ul>
+
+      {placeholders.length > 0 && (
+        <p className="t-caption muted">
+          {placeholders.map((c) => c.symbol).join(', ')} {placeholders.length === 1 ? 'uses' : 'use'} a built-in demo address nobody controls. Set VITE_HOT_WALLET_BTC / _EVM / _SOL in .env before accepting real funds.
+        </p>
+      )}
+
+      <div>
+        <p className="t-label ink">Recent activity</p>
+        {events.length ? (
+          <ul className="stack-8 mt-8">
+            {events.map((e) => (
+              <li key={e.id} className="t-caption">
+                <span className={/blocked/i.test(e.action) ? 'negative' : 'ink'}>{e.action}</span> <span className="muted">· {timeAgo(e.at)}</span>
+                <span className="muted addr-old"> {e.target}</span>
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <p className="t-caption muted mt-8">No change attempts recorded.</p>
+        )}
+      </div>
     </section>
   );
 }

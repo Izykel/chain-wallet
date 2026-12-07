@@ -132,6 +132,8 @@ export type TxType =
   | 'deposit'
   | 'withdrawal'
   | 'send'
+  | 'transfer_out'
+  | 'transfer_in'
   | 'swap'
   | 'invest'
   | 'redeem'

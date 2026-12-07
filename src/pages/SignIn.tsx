@@ -9,6 +9,7 @@ import { formatMoney } from '../lib/format';
 import { CURRENT_USER_ID } from '../lib/seed';
 import { useAction } from '../hooks/useAction';
 import { useAppState } from '../hooks/useAppState';
+import { Logo } from '../components/Logo';
 
 export default function SignIn() {
   const { users, settings } = useAppState();
@@ -23,7 +24,7 @@ export default function SignIn() {
     <main className="auth">
       <div className="auth__card">
         <div className="brand brand--center">
-          <img src="/favicon.svg" width={40} height={40} alt="" />
+          <Logo size={44} />
           <span>Chain Wallet</span>
         </div>
         <h1 className="t-heading center">A calmer way to manage money.</h1>

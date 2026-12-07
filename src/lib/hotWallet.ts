@@ -7,24 +7,36 @@ import { coinMeta } from './coins';
 import { uid } from './format';
 
 const env = import.meta.env;
-const EVM_DEFAULT = env.VITE_HOT_WALLET_EVM || '0x9C3b7f2A1d4E5f6071829304AbCdEf1234567890';
 
-/** Starting deposit addresses from .env. The admin can replace each one in Admin → Settings. */
-export const DEFAULT_DEPOSIT_ADDRESSES: Record<string, string> = {
-  bitcoin: env.VITE_HOT_WALLET_BTC || 'bc1qchainwalletdemo0hotwallet7x3k9p2m5q8r',
-  ethereum: EVM_DEFAULT,
-  binancecoin: EVM_DEFAULT,
-  tether: EVM_DEFAULT,
-  'usd-coin': EVM_DEFAULT,
-  solana: env.VITE_HOT_WALLET_SOL || '7xKXtg2CW87d97TXJSDpbD5jBkheTqA83TZRuJosgAsU',
+/** Built-in demo placeholders, used only when .env leaves an address empty. Nobody controls these. */
+const PLACEHOLDER = {
+  BTC: 'bc1qchainwalletdemo0hotwallet7x3k9p2m5q8r',
+  EVM: '0x9C3b7f2A1d4E5f6071829304AbCdEf1234567890',
+  SOL: '7xKXtg2CW87d97TXJSDpbD5jBkheTqA83TZRuJosgAsU',
 };
+const EVM = env.VITE_HOT_WALLET_EVM || PLACEHOLDER.EVM;
 
 /**
- * The address users should send `coinId` to. Pass the live settings overrides
- * (`useAppState().settings.depositAddresses`) so screens update when the admin changes one.
+ * Deposit addresses, fixed at build time from .env. They can't be changed from the app:
+ * the admin panel only monitors them, so a hijacked admin session can't redirect deposits.
  */
-export function depositAddress(coinId: string, overrides?: Record<string, string>): string {
-  return overrides?.[coinId]?.trim() || DEFAULT_DEPOSIT_ADDRESSES[coinId] || '';
+export const DEFAULT_DEPOSIT_ADDRESSES: Record<string, string> = {
+  bitcoin: env.VITE_HOT_WALLET_BTC || PLACEHOLDER.BTC,
+  ethereum: EVM,
+  binancecoin: EVM,
+  tether: EVM,
+  'usd-coin': EVM,
+  solana: env.VITE_HOT_WALLET_SOL || PLACEHOLDER.SOL,
+};
+
+/** True when the address is a built-in demo placeholder (the .env value is missing). */
+export function isPlaceholderAddress(address: string): boolean {
+  return Object.values(PLACEHOLDER).includes(address);
+}
+
+/** The address users should send `coinId` to. Always the .env value; saved settings are ignored. */
+export function depositAddress(coinId: string): string {
+  return DEFAULT_DEPOSIT_ADDRESSES[coinId] || '';
 }
 
 /** Basic address sanity check per network family (format only — not a checksum validation). */

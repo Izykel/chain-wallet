@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Avatar } from '../components/Avatar';
 import { Button } from '../components/Button';
-import { SelectField, TextField, Toggle } from '../components/Field';
+import { Segmented, SelectField, TextField, Toggle } from '../components/Field';
 import { Icon } from '../components/Icon';
 import { Modal } from '../components/Modal';
 import { PageHeader } from '../components/PageHeader';
@@ -15,20 +15,24 @@ import { resetDemoData } from '../lib/store';
 import { useAction } from '../hooks/useAction';
 import { useUser } from '../hooks/useAppState';
 import { useToast } from '../hooks/useToast';
+import { type ThemePref, useTheme } from '../hooks/useTheme';
 import type { Currency } from '../types';
 
-type Sheet = 'personal' | 'security' | 'notifications' | 'currency' | 'help' | 'signout' | null;
+type Sheet = 'personal' | 'security' | 'notifications' | 'currency' | 'appearance' | 'help' | 'signout' | null;
+
+const THEME_LABEL: Record<ThemePref, string> = { system: 'System', light: 'Light', dark: 'Dark' };
 
 const FAQ = [
   { q: 'How long do deposits take?', a: 'Deposits are credited after our team confirms them — usually within a few hours on business days.' },
   { q: 'Why do I need to verify my identity?', a: 'Verification protects your account and is required before any withdrawal or external send.' },
-  { q: 'How does Earn work?', a: 'Invested funds earn the advertised rate for each period, accrued daily. You can withdraw back to your wallet at any time.' },
+  { q: 'How does Stake & earn work?', a: 'Staked funds earn the advertised rate for each period, accrued daily. You can withdraw back to your wallet at any time.' },
   { q: 'Is my card linked to my crypto?', a: 'Your card spends from your USD wallet balance. Swap crypto to USD to top it up.' },
 ];
 
 export default function Profile() {
   const user = useUser();
   const navigate = useNavigate();
+  const { pref: themePref, theme, setPref: setThemePref } = useTheme();
   const toast = useToast();
   const { run, pending } = useAction();
   const [sheet, setSheet] = useState<Sheet>(null);
@@ -84,6 +88,7 @@ export default function Profile() {
           <h2 className="t-section section-gap section-gap--first-desktop">Preferences &amp; support</h2>
           <div className="list-card list-card--flat">
             <SettingRow icon="settings" label={`Currency · ${user.prefs.currency}`} onClick={() => setSheet('currency')} />
+            <SettingRow icon={theme === 'dark' ? 'moon' : 'sun'} label={`Appearance · ${THEME_LABEL[themePref]}`} onClick={() => setSheet('appearance')} />
             <SettingRow icon="help" label="Help & support" onClick={() => setSheet('help')} />
           </div>
 
@@ -113,6 +118,20 @@ export default function Profile() {
           <TextField label="Phone (optional)" type="tel" value={form.phone} onChange={(e) => setForm({ ...form, phone: e.target.value })} autoComplete="tel" />
           <p className="t-caption muted">Member since {formatDate(user.joinedAt)}</p>
         </form>
+      </Modal>
+
+      {/* Appearance */}
+      <Modal open={sheet === 'appearance'} onClose={close} title="Appearance" description="Choose light or dark, or match your device. Saved on this device.">
+        <Segmented<ThemePref>
+          label="Theme"
+          value={themePref}
+          onChange={setThemePref}
+          options={[
+            { value: 'system', label: 'System' },
+            { value: 'light', label: 'Light' },
+            { value: 'dark', label: 'Dark' },
+          ]}
+        />
       </Modal>
 
       {/* Security */}
@@ -164,7 +183,7 @@ export default function Profile() {
         <div className="stack-8">
           <Toggle label="Deposits" description="When a deposit is approved or rejected" checked={notif.deposits} onChange={(v) => setNotif({ ...notif, deposits: v })} />
           <Toggle label="Withdrawals" description="Status updates for withdrawals and sends" checked={notif.withdrawals} onChange={(v) => setNotif({ ...notif, withdrawals: v })} />
-          <Toggle label="Earn" description="Interest milestones and rate changes" checked={notif.earn} onChange={(v) => setNotif({ ...notif, earn: v })} />
+          <Toggle label="Stake & earn" description="Reward milestones and rate changes" checked={notif.earn} onChange={(v) => setNotif({ ...notif, earn: v })} />
           <Toggle label="Product news" description="Occasional updates and promos" checked={notif.marketing} onChange={(v) => setNotif({ ...notif, marketing: v })} />
         </div>
       </Modal>

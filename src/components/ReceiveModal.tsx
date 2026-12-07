@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { DEPOSIT_COINS, coinMeta } from '../lib/coins';
 import { depositAddress } from '../lib/hotWallet';
-import { useAppState } from '../hooks/useAppState';
+import { useUser } from '../hooks/useAppState';
 import { Button } from './Button';
 import { CopyButton } from './CopyButton';
 import { SelectField } from './Field';
@@ -12,12 +12,12 @@ import { Modal } from './Modal';
 export function ReceiveModal({ open, onClose }: { open: boolean; onClose: () => void }) {
   const [coin, setCoin] = useState('bitcoin');
   const navigate = useNavigate();
-  const { settings } = useAppState();
+  const user = useUser();
   useEffect(() => {
     if (open) setCoin('bitcoin');
   }, [open]);
   const meta = coinMeta(coin)!;
-  const address = depositAddress(coin, settings.depositAddresses);
+  const address = depositAddress(coin);
 
   return (
     <Modal
@@ -51,6 +51,13 @@ export function ReceiveModal({ open, onClose }: { open: boolean; onClose: () => 
           <p className="t-caption">
             Send only <strong>{meta.symbol}</strong> on the <strong>{meta.network}</strong> network. Deposits are credited after confirmation and admin approval.
           </p>
+        </div>
+        <div className="address-box">
+          <p className="t-caption muted">From another Chain Wallet user? They can send cash or crypto to your email. It arrives instantly.</p>
+          <div className="address-box__row">
+            <code className="address-box__value">{user.email}</code>
+            <CopyButton value={user.email} label="Copy email" what="Email copied" />
+          </div>
         </div>
       </div>
     </Modal>

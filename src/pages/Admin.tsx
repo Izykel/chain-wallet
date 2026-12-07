@@ -7,10 +7,12 @@ import { SettingsPanel } from '../components/admin/SettingsPanel';
 import { UsersPanel } from '../components/admin/UsersPanel';
 import { Button } from '../components/Button';
 import { TextField } from '../components/Field';
+import { ThemeToggle } from '../components/ThemeToggle';
 import { Icon } from '../components/Icon';
 import { lockAdmin, unlockAdmin } from '../lib/actions';
 import { useAction } from '../hooks/useAction';
 import { useAppState } from '../hooks/useAppState';
+import { Logo } from '../components/Logo';
 
 type Tab = 'overview' | 'kyc' | 'deposits' | 'withdrawals' | 'users' | 'notifications' | 'settings';
 
@@ -41,11 +43,12 @@ export default function Admin() {
     <div className="admin">
       <header className="admin__bar">
         <div className="brand">
-          <img src="/favicon.svg" width={28} height={28} alt="" />
+          <Logo size={32} />
           <span>Chain Wallet</span>
           <span className="badge badge--info">Admin</span>
         </div>
         <div className="row-gap row-gap--sm">
+          <ThemeToggle />
           <Link to="/" className="btn btn--ghost btn--sm">
             <span>Open app</span>
           </Link>

@@ -40,7 +40,7 @@ export function Overview({ go }: { go: (tab: 'kyc' | 'deposits' | 'withdrawals' 
           <p className="t-section">{formatMoney(aum)}</p>
         </div>
         <div>
-          <p className="t-caption muted">In Earn</p>
+          <p className="t-caption muted">Staked</p>
           <p className="t-section">{formatMoney(earn)}</p>
         </div>
         <div>
