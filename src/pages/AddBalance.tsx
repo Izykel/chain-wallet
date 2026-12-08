@@ -21,18 +21,21 @@ import { REMOTE } from '../lib/supabase';
 
 type Method = 'card' | 'crypto' | 'wallet';
 
-const METHODS: { id: Method; title: string; body: string; icon: IconName }[] = [
-  { id: 'card', title: 'Bank card', body: 'Visa or Mastercard via secure checkout', icon: 'creditCard' },
-  { id: 'crypto', title: 'Deposit crypto', body: 'Transfer from an exchange or wallet', icon: 'coin' },
-  { id: 'wallet', title: 'Connect wallet', body: 'MetaMask, Coinbase Wallet & more', icon: 'link' },
+// Bank card stays listed (last) but can't be chosen until a card processor is connected.
+// To turn it back on: set `available: true` and restore its body text.
+const METHODS: { id: Method; title: string; body: string; icon: IconName; available: boolean }[] = [
+  { id: 'crypto', title: 'Deposit crypto', body: 'Transfer from an exchange or wallet', icon: 'coin', available: true },
+  { id: 'wallet', title: 'Connect wallet', body: 'MetaMask, Coinbase Wallet & more', icon: 'link', available: true },
+  { id: 'card', title: 'Bank card', body: 'Actively being developed', icon: 'creditCard', available: false },
 ];
+const DEFAULT_METHOD: Method = 'crypto';
 
 export default function AddBalance() {
   const user = useUser();
   const { deposits } = useAppState();
   const [params, setParams] = useSearchParams();
-  const initial = (params.get('method') as Method) || 'card';
-  const [method, setMethod] = useState<Method>(METHODS.some((m) => m.id === initial) ? initial : 'card');
+  const initial = params.get('method');
+  const [method, setMethod] = useState<Method>(METHODS.find((m) => m.id === initial && m.available)?.id ?? DEFAULT_METHOD);
   const mine = deposits.filter((d) => d.userId === user.id).slice(0, 5);
   const money = useMoney();
 
@@ -56,7 +59,14 @@ export default function AddBalance() {
         <div>
           <div className="method-list" role="radiogroup" aria-label="Deposit method">
             {METHODS.map((m) => (
-              <button key={m.id} role="radio" aria-checked={method === m.id} className={`method ${method === m.id ? 'is-active' : ''}`} onClick={() => choose(m.id)}>
+              <button
+                key={m.id}
+                role="radio"
+                aria-checked={method === m.id}
+                disabled={!m.available}
+                className={`method ${method === m.id ? 'is-active' : ''}`}
+                onClick={() => choose(m.id)}
+              >
                 <span className="method__icon">
                   <Icon name={m.icon} size={24} />
                 </span>

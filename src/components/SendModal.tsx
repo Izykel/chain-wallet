@@ -14,6 +14,7 @@ import { Button } from './Button';
 import { Segmented, SelectField, TextField } from './Field';
 import { Icon } from './Icon';
 import { Modal } from './Modal';
+import { ReceiptModal } from './ReceiptModal';
 import { VerifyPrompt } from './VerifyPrompt';
 
 type Mode = 'email' | 'address';
@@ -24,7 +25,8 @@ type Mode = 'email' | 'address';
  * - by wallet address to an external wallet: crypto only, held for admin approval.
  */
 export function SendModal({ open, onClose, user, initialCoin }: { open: boolean; onClose: () => void; user: User; initialCoin?: string }) {
-  useAppState(); // re-render when another user's details change (recipient preview)
+  const { transfers = [] } = useAppState(); // also re-renders when the recipient preview's details change
+  const [receiptId, setReceiptId] = useState<string | null>(null);
   const owned = SUPPORTED_COINS.filter((c) => (user.holdings[c.id] ?? 0) > 0);
   const [mode, setMode] = useState<Mode>('email');
   const [asset, setAsset] = useState<string>('usd');
@@ -102,10 +104,14 @@ export function SendModal({ open, onClose, user, initialCoin }: { open: boolean;
   const submit = async () => {
     setTouched(true);
     if (errors.recipient || errors.amount) return;
-    const res =
-      mode === 'email'
-        ? await run('send', () => transferToUser(user.id, { email: recipient, asset, amount, usdValue: usd, note }))
-        : await run('send', () => requestWithdrawal(user.id, { asset, amount, usdValue: usd, destination: recipient, kind: 'crypto', network: meta?.network }));
+    if (mode === 'email') {
+      const res = await run('send', () => transferToUser(user.id, { email: recipient, asset, amount, usdValue: usd, note }));
+      if (!res.ok) return;
+      if (res.data?.id) setReceiptId(res.data.id);
+      onClose();
+      return;
+    }
+    const res = await run('send', () => requestWithdrawal(user.id, { asset, amount, usdValue: usd, destination: recipient, kind: 'crypto', network: meta?.network }));
     if (res.ok) onClose();
   };
 
@@ -114,102 +120,105 @@ export function SendModal({ open, onClose, user, initialCoin }: { open: boolean;
   const nothingToSend = mode === 'address' ? owned.length === 0 : owned.length === 0 && user.usd <= 0;
 
   return (
-    <Modal
-      open={open}
-      onClose={onClose}
-      title="Send"
-      description={mode === 'email' ? 'Send cash or crypto to another Chain Wallet user. It arrives instantly.' : 'Transfers to external wallets are reviewed by our team before broadcast.'}
-      footer={
-        verified && !nothingToSend ? (
-          <Button block size="lg" onClick={submit} loading={pending === 'send'}>
-            {mode === 'email' ? 'Send now' : 'Review & send'} {amount > 0 ? fmt(amount) : ''}
-          </Button>
-        ) : undefined
-      }
-    >
-      {!verified ? (
-        <VerifyPrompt kyc={user.kyc} action="send money" />
-      ) : (
-        <form className="stack-16" onSubmit={(e) => { e.preventDefault(); submit(); }}>
-          <Segmented<Mode>
-            label="Send to"
-            value={mode}
-            onChange={setMode}
-            options={[
-              { value: 'email', label: 'Email (in app)' },
-              { value: 'address', label: 'Wallet address' },
-            ]}
-          />
-          {nothingToSend ? (
-            <p className="t-body muted">{mode === 'address' ? 'You don’t hold any crypto yet. Deposit or swap first.' : 'Your wallet is empty. Add balance first.'}</p>
-          ) : (
-            <>
-              <SelectField label="Asset" value={asset} onChange={(e) => setAsset(e.target.value)}>
-                {assets.map((c) => (
-                  <option key={c.id} value={c.id}>
-                    {c.id === 'usd' ? `Cash (USD) · ${money(user.usd)}` : `${c.name} · ${formatCrypto(user.holdings[c.id], c.symbol)}`}
-                  </option>
-                ))}
-              </SelectField>
-              {mode === 'email' ? (
-                <TextField
-                  label="Recipient email"
-                  type="email"
-                  placeholder="friend@example.com"
-                  value={recipient}
-                  onChange={(e) => setRecipient(e.target.value)}
-                  autoComplete="off"
-                  spellCheck={false}
-                  error={touched ? errors.recipient : undefined}
-                />
-              ) : (
-                <TextField
-                  label="Recipient address"
-                  placeholder={meta?.addressKey === 'EVM' ? '0x…' : 'Paste address'}
-                  value={recipient}
-                  onChange={(e) => setRecipient(e.target.value)}
-                  autoComplete="off"
-                  spellCheck={false}
-                  hint={`Network: ${meta?.network}`}
-                  error={touched ? errors.recipient : undefined}
-                />
-              )}
-              {match && !match.self && (
-                <div className="recipient" aria-live="polite">
-                  <Avatar user={match} size={36} />
-                  <div className="recipient__text">
-                    <p className="t-label ink">{match.name}</p>
-                    <p className="t-caption muted">{match.active ? 'Chain Wallet user · arrives instantly' : 'This account can’t receive money right now'}</p>
+    <>
+      <ReceiptModal transfer={transfers.find((t) => t.id === receiptId) ?? null} viewerId={user.id} onClose={() => setReceiptId(null)} />
+      <Modal
+        open={open}
+        onClose={onClose}
+        title="Send"
+        description={mode === 'email' ? 'Send cash or crypto to another Chain Wallet user. It arrives instantly.' : 'Transfers to external wallets are reviewed by our team before broadcast.'}
+        footer={
+          verified && !nothingToSend ? (
+            <Button block size="lg" onClick={submit} loading={pending === 'send'}>
+              {mode === 'email' ? 'Send now' : 'Review & send'} {amount > 0 ? fmt(amount) : ''}
+            </Button>
+          ) : undefined
+        }
+      >
+        {!verified ? (
+          <VerifyPrompt kyc={user.kyc} action="send money" />
+        ) : (
+          <form className="stack-16" onSubmit={(e) => { e.preventDefault(); submit(); }}>
+            <Segmented<Mode>
+              label="Send to"
+              value={mode}
+              onChange={setMode}
+              options={[
+                { value: 'email', label: 'Email (in app)' },
+                { value: 'address', label: 'Wallet address' },
+              ]}
+            />
+            {nothingToSend ? (
+              <p className="t-body muted">{mode === 'address' ? 'You don’t hold any crypto yet. Deposit or swap first.' : 'Your wallet is empty. Add balance first.'}</p>
+            ) : (
+              <>
+                <SelectField label="Asset" value={asset} onChange={(e) => setAsset(e.target.value)}>
+                  {assets.map((c) => (
+                    <option key={c.id} value={c.id}>
+                      {c.id === 'usd' ? `Cash (USD) · ${money(user.usd)}` : `${c.name} · ${formatCrypto(user.holdings[c.id], c.symbol)}`}
+                    </option>
+                  ))}
+                </SelectField>
+                {mode === 'email' ? (
+                  <TextField
+                    label="Recipient email"
+                    type="email"
+                    placeholder="friend@example.com"
+                    value={recipient}
+                    onChange={(e) => setRecipient(e.target.value)}
+                    autoComplete="off"
+                    spellCheck={false}
+                    error={touched ? errors.recipient : undefined}
+                  />
+                ) : (
+                  <TextField
+                    label="Recipient address"
+                    placeholder={meta?.addressKey === 'EVM' ? '0x…' : 'Paste address'}
+                    value={recipient}
+                    onChange={(e) => setRecipient(e.target.value)}
+                    autoComplete="off"
+                    spellCheck={false}
+                    hint={`Network: ${meta?.network}`}
+                    error={touched ? errors.recipient : undefined}
+                  />
+                )}
+                {match && !match.self && (
+                  <div className="recipient" aria-live="polite">
+                    <Avatar user={match} size={36} />
+                    <div className="recipient__text">
+                      <p className="t-label ink">{match.name}</p>
+                      <p className="t-caption muted">{match.active ? 'Chain Wallet user · arrives instantly' : 'This account can’t receive money right now'}</p>
+                    </div>
+                    <Icon name="check" size={20} />
                   </div>
-                  <Icon name="check" size={20} />
-                </div>
-              )}
-              <TextField
-                label="Amount"
-                inputMode="decimal"
-                placeholder="0.00"
-                value={amountStr}
-                onChange={(e) => setAmountStr(e.target.value)}
-                trailing={
-                  <button type="button" className="chip-btn" onClick={() => setAmountStr(String(balance))}>
-                    Max
-                  </button>
-                }
-                hint={isUsd ? `Available ${money(balance)}` : `≈ ${money(usd)} · Available ${formatCrypto(balance, label)}`}
-                error={touched ? errors.amount : undefined}
-              />
-              {mode === 'email' && (
-                <TextField label="Note (optional)" placeholder="What’s it for?" value={note} maxLength={80} onChange={(e) => setNote(e.target.value)} />
-              )}
-              <p className="t-caption muted send-note">
-                <Icon name={mode === 'email' ? 'info' : 'clock'} size={16} />
-                {mode === 'email' ? 'In-app transfers are instant and free. Check the name before you send: they can’t be reversed.' : 'Funds are held until our team approves the transfer.'}
-              </p>
-            </>
-          )}
-          <button type="submit" hidden />
-        </form>
-      )}
-    </Modal>
+                )}
+                <TextField
+                  label="Amount"
+                  inputMode="decimal"
+                  placeholder="0.00"
+                  value={amountStr}
+                  onChange={(e) => setAmountStr(e.target.value)}
+                  trailing={
+                    <button type="button" className="chip-btn" onClick={() => setAmountStr(String(balance))}>
+                      Max
+                    </button>
+                  }
+                  hint={isUsd ? `Available ${money(balance)}` : `≈ ${money(usd)} · Available ${formatCrypto(balance, label)}`}
+                  error={touched ? errors.amount : undefined}
+                />
+                {mode === 'email' && (
+                  <TextField label="Note (optional)" placeholder="What’s it for?" value={note} maxLength={80} onChange={(e) => setNote(e.target.value)} />
+                )}
+                <p className="t-caption muted send-note">
+                  <Icon name={mode === 'email' ? 'info' : 'clock'} size={16} />
+                  {mode === 'email' ? 'In-app transfers are instant and free. Check the name before you send: they can’t be reversed.' : 'Funds are held until our team approves the transfer.'}
+                </p>
+              </>
+            )}
+            <button type="submit" hidden />
+          </form>
+        )}
+      </Modal>
+    </>
   );
 }

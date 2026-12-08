@@ -14,6 +14,23 @@ export const LIMITS = {
   spendLimitMaxUsd: 50_000,
 } as const;
 
+/** Where users go for help, including password recovery. */
+export const SUPPORT_EMAIL = 'support@chainwallet.app';
+export const supportMailto = (subject: string) => `mailto:${SUPPORT_EMAIL}?subject=${encodeURIComponent(subject)}`;
+
+/** Block explorer page for a deposit's transaction, so the admin can see what actually arrived. */
+const EXPLORERS: [RegExp, string][] = [
+  [/^bitcoin/i, 'https://mempool.space/tx/'],
+  [/^ethereum/i, 'https://etherscan.io/tx/'],
+  [/^bnb|^bsc/i, 'https://bscscan.com/tx/'],
+  [/^solana/i, 'https://solscan.io/tx/'],
+];
+export function explorerTxUrl(network: string | undefined, hash: string | undefined): string | undefined {
+  if (!network || !hash || !/^(0x)?[A-Za-z0-9]{32,128}$/.test(hash)) return undefined;
+  const base = EXPLORERS.find(([re]) => re.test(network))?.[1];
+  return base ? base + encodeURIComponent(hash) : undefined;
+}
+
 const COINGECKO_PRO = String(import.meta.env.VITE_COINGECKO_PRO) === 'true';
 
 export const ENDPOINTS = {

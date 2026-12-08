@@ -18,6 +18,7 @@ import { useUser } from '../hooks/useAppState';
 import { useToast } from '../hooks/useToast';
 import { type ThemePref, useTheme } from '../hooks/useTheme';
 import type { Currency } from '../types';
+import { supportMailto } from '../lib/config';
 
 type Sheet = 'personal' | 'security' | 'notifications' | 'currency' | 'appearance' | 'help' | 'signout' | null;
 
@@ -221,7 +222,7 @@ export default function Profile() {
               <p className="t-body muted">{f.a}</p>
             </details>
           ))}
-          <a className="btn btn--secondary btn--md btn--block mt-12" href="mailto:support@chainwallet.app?subject=Chain%20Wallet%20support">
+          <a className="btn btn--secondary btn--md btn--block mt-12" href={supportMailto('Chain Wallet support')}>
             <span>Email support</span>
           </a>
         </div>

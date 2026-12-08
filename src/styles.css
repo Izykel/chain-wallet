@@ -954,6 +954,23 @@ button.asset-row:hover {
 .activity__row::before {
   left: 64px !important;
 }
+.activity__row--link:hover {
+  background: var(--canvas);
+}
+/* Covers the whole row so it can be tapped; the row's text stays readable to screen readers. */
+.activity__hit {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  width: 100%;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+}
+.activity__hit:focus-visible {
+  outline: none;
+  box-shadow: inset var(--focus);
+}
 .activity__icon {
   width: 36px;
   height: 36px;
@@ -1760,8 +1777,15 @@ body:has(.profile) .pill-nav {
   text-align: left;
   transition: border-color 0.2s, box-shadow 0.2s, background 0.2s;
 }
-.method:hover {
+.method:hover:not(:disabled) {
   border-color: var(--line-strong);
+}
+.method:disabled {
+  cursor: not-allowed;
+  background: var(--canvas);
+}
+.method:disabled .method__icon {
+  color: var(--muted);
 }
 .method.is-active {
   border-color: var(--blue);
@@ -2673,6 +2697,37 @@ body:has(.profile) .pill-nav {
   color: var(--ink);
   font-size: 14px;
 }
+.auth__options {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
+  flex-wrap: wrap;
+}
+.auth__options .link-btn {
+  padding: 12px 8px;
+  margin-right: -8px;
+}
+.check {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 44px; /* comfortable touch target */
+  font-size: 14px;
+  color: var(--ink);
+  cursor: pointer;
+}
+.check input {
+  width: 18px;
+  height: 18px;
+  margin: 0;
+  accent-color: var(--blue);
+  cursor: pointer;
+}
+.check input:focus-visible {
+  outline: none;
+  box-shadow: var(--focus);
+}
 .auth__divider {
   display: flex;
   align-items: center;
@@ -2990,4 +3045,55 @@ svg.avatar {
   line-height: 1.15;
   color: var(--ink);
   font-variant-numeric: tabular-nums;
+}
+
+/* --------------------------------------------------------------- transfer receipt */
+.receipt__head {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  text-align: center;
+}
+.receipt__mark {
+  width: 48px;
+  height: 48px;
+  margin-bottom: 8px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  background: var(--positive-soft);
+  color: var(--positive);
+}
+.receipt__amount {
+  font-size: 28px;
+  line-height: 34px;
+  font-weight: 600;
+  color: var(--ink);
+  font-variant-numeric: tabular-nums;
+}
+.receipt .quote dd {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+/* Printing a receipt prints only the receipt. */
+@media print {
+  body * {
+    visibility: hidden;
+  }
+  .receipt,
+  .receipt * {
+    visibility: visible;
+  }
+  .receipt {
+    position: absolute;
+    inset: 0 0 auto 0;
+    padding: 24px;
+    color: #000;
+  }
+  .receipt .copy-btn,
+  .receipt button {
+    display: none;
+  }
 }

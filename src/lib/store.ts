@@ -92,6 +92,7 @@ export function emptyState(booting: boolean): AppState {
     notifications: [],
     audit: [],
     broadcasts: [],
+    transfers: [],
   };
 }
 

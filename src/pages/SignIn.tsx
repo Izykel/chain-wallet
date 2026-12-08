@@ -3,6 +3,7 @@ import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { Avatar } from '../components/Avatar';
 import { Button } from '../components/Button';
 import { TextField } from '../components/Field';
+import { Modal } from '../components/Modal';
 import { Icon } from '../components/Icon';
 import { signIn, signInWithEmail } from '../lib/actions';
 import { formatMoney } from '../lib/format';
@@ -10,12 +11,15 @@ import { CURRENT_USER_ID } from '../lib/seed';
 import { useAction } from '../hooks/useAction';
 import { useAppState } from '../hooks/useAppState';
 import { Logo } from '../components/Logo';
-import { REMOTE } from '../lib/supabase';
+import { SUPPORT_EMAIL, supportMailto } from '../lib/config';
+import { REMOTE, getRememberMe } from '../lib/supabase';
 
 export default function SignIn() {
   const { users, settings } = useAppState();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [remember, setRemember] = useState(getRememberMe);
+  const [forgotOpen, setForgotOpen] = useState(false);
   const navigate = useNavigate();
   const location = useLocation();
   const { run, pending } = useAction();
@@ -59,12 +63,25 @@ export default function SignIn() {
           className="stack-12"
           onSubmit={async (e) => {
             e.preventDefault();
-            const r = await run('email', () => signInWithEmail(email, password));
+            const r = await run('email', () => signInWithEmail(email, password, remember));
             if (r.ok) navigate(from, { replace: true });
           }}
         >
           <TextField label="Email" type="email" autoComplete="email" inputMode="email" value={email} onChange={(e) => setEmail(e.target.value)} />
-          {REMOTE && <TextField label="Password" type="password" autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} />}
+          {REMOTE && (
+            <>
+              <TextField label="Password" type="password" autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} />
+              <div className="auth__options">
+                <label className="check">
+                  <input type="checkbox" checked={remember} onChange={(e) => setRemember(e.target.checked)} />
+                  <span>Remember me</span>
+                </label>
+                <button type="button" className="link-btn" onClick={() => setForgotOpen(true)}>
+                  Forgotten password?
+                </button>
+              </div>
+            </>
+          )}
           <Button type="submit" variant={REMOTE ? 'primary' : 'secondary'} block loading={pending === 'email'}>
             Sign in
           </Button>
@@ -75,6 +92,20 @@ export default function SignIn() {
             Create an account{(settings.signupBonusUsd ?? 0) > 0 ? ` and get ${formatMoney(settings.signupBonusUsd)}` : ''}
           </Link>
         </p>
+        <Modal open={forgotOpen} onClose={() => setForgotOpen(false)} title="Forgotten password" size="sm">
+          <div className="stack-12">
+            <p className="t-body muted">
+              Our support team helps you get back into your account. Email us from the address you signed up with, and we’ll confirm it’s you before resetting your password.
+            </p>
+            <p className="t-body muted">
+              We’ll never ask for your password, card details or recovery phrase.
+            </p>
+            <a className="btn btn--primary btn--md btn--block" href={supportMailto('Password help')}>
+              <span>Email support</span>
+            </a>
+            <p className="t-caption muted center">{SUPPORT_EMAIL}</p>
+          </div>
+        </Modal>
         {!REMOTE && <p className="t-caption muted center">Demo build: data is stored in this browser only. Wire real authentication before launch.</p>}
       </div>
     </main>

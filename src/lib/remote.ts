@@ -5,7 +5,7 @@
  */
 import type { AppState, Result } from '../types';
 import { emptyState, getState, setState } from './store';
-import { supabase } from './supabase';
+import { setRememberMe, supabase } from './supabase';
 
 const sb = () => supabase!;
 const TABLES = ['profiles', 'holdings', 'deposits', 'withdrawals', 'kyc_requests', 'investments', 'transactions', 'notifications', 'settings'];
@@ -146,8 +146,9 @@ function authError(e: { message?: string; code?: string }): string {
   return AUTH_ERRORS.find(([re]) => re.test(text))?.[1] ?? friendly(e);
 }
 
-export async function signInWithPassword(email: string, password: string): Promise<Result> {
+export async function signInWithPassword(email: string, password: string, remember = true): Promise<Result> {
   if (!password) return { ok: false, error: 'Enter your password.' };
+  setRememberMe(remember);
   const { data, error } = await sb().auth.signInWithPassword({ email: email.trim().toLowerCase(), password });
   if (error) return { ok: false, error: authError(error) };
   currentUid = data.user.id;

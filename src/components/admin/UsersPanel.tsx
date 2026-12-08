@@ -9,9 +9,18 @@ import { useStocks } from '../../hooks/useStocks';
 import type { User } from '../../types';
 import { Avatar } from '../Avatar';
 import { Button } from '../Button';
-import { SelectField, TextArea, TextField } from '../Field';
+import { Segmented, SelectField, TextArea, TextField } from '../Field';
 import { Modal } from '../Modal';
 import { StatusBadge } from '../StatusBadge';
+
+type CreditKind = 'crypto' | 'usd';
+interface CreditForm {
+  kind: CreditKind;
+  coin: string;
+  amount: string;
+  note: string;
+}
+const EMPTY_CREDIT: CreditForm = { kind: 'crypto', coin: 'bitcoin', amount: '', note: '' };
 
 export function UsersPanel() {
   const { users } = useAppState();
@@ -22,7 +31,7 @@ export function UsersPanel() {
   const [suspendFor, setSuspendFor] = useState<User | null>(null);
   const [reason, setReason] = useState('');
   const [creditFor, setCreditFor] = useState<User | null>(null);
-  const [credit, setCredit] = useState({ asset: 'usd', amount: '', note: '' });
+  const [credit, setCredit] = useState<CreditForm>(EMPTY_CREDIT);
 
   const list = useMemo(() => {
     const term = q.trim().toLowerCase();
@@ -33,8 +42,12 @@ export function UsersPanel() {
     u.usd +
     Object.entries(u.holdings).reduce((s, [id, amt]) => s + amt * (prices[id] ?? 0), 0) +
     Object.entries(u.stocks ?? {}).reduce((s, [sym, n]) => s + n * (quotes[sym]?.price ?? 0), 0);
+  const creditAsset = credit.kind === 'usd' ? 'usd' : credit.coin;
+  const creditCoin = credit.kind === 'usd' ? undefined : coinMeta(credit.coin);
   const creditAmount = parseAmount(credit.amount);
-  const creditUsd = credit.asset === 'usd' ? creditAmount || 0 : (creditAmount || 0) * (prices[credit.asset] ?? 0);
+  const coinPrice = prices[credit.coin] ?? 0;
+  const creditUsd = credit.kind === 'usd' ? creditAmount || 0 : (creditAmount || 0) * coinPrice;
+  const creditLabel = creditAmount > 0 ? (credit.kind === 'usd' ? formatMoney(creditAmount) : formatCrypto(creditAmount, creditCoin!.symbol)) : '';
 
   return (
     <section className="stack-16">
@@ -77,7 +90,7 @@ export function UsersPanel() {
                 <td data-label="Joined">{formatDate(u.joinedAt)}</td>
                 <td data-label="">
                   <div className="row-gap row-gap--sm">
-                    <Button size="sm" variant="secondary" onClick={() => { setCredit({ asset: 'usd', amount: '', note: '' }); setCreditFor(u); }}>
+                    <Button size="sm" variant="secondary" onClick={() => { setCredit(EMPTY_CREDIT); setCreditFor(u); }}>
                       Add balance
                     </Button>
                     {u.status === 'active' ? (
@@ -129,32 +142,60 @@ export function UsersPanel() {
         open={!!creditFor}
         onClose={() => setCreditFor(null)}
         title={`Add balance · ${creditFor?.name}`}
-        description="Use after confirming an off-platform payment. Recorded in the audit log."
+        description="Use after confirming a crypto deposit or an off-platform payment. Recorded in the audit log."
         footer={
           <Button
             block
             loading={pending === 'credit'}
             onClick={async () => {
               if (!creditFor) return;
-              const r = await run('credit', () => creditUser(creditFor.id, credit.asset, creditAmount, creditUsd, credit.note));
+              const r = await run('credit', () => creditUser(creditFor.id, creditAsset, creditAmount, creditUsd, credit.note));
               if (r.ok) setCreditFor(null);
             }}
           >
-            Credit {creditAmount > 0 ? (credit.asset === 'usd' ? formatMoney(creditAmount) : formatCrypto(creditAmount, coinMeta(credit.asset)!.symbol)) : ''}
+            Credit {creditLabel}
           </Button>
         }
       >
         <div className="stack-16">
-          <SelectField label="Asset" value={credit.asset} onChange={(e) => setCredit({ ...credit, asset: e.target.value })}>
-            <option value="usd">US Dollar (cash balance)</option>
-            {SUPPORTED_COINS.map((c) => (
-              <option key={c.id} value={c.id}>
-                {c.name} ({c.symbol})
-              </option>
-            ))}
-          </SelectField>
-          <TextField label="Amount" inputMode="decimal" value={credit.amount} onChange={(e) => setCredit({ ...credit, amount: e.target.value })} hint={credit.asset !== 'usd' && creditAmount > 0 ? `≈ ${formatMoney(creditUsd)}` : undefined} />
-          <TextField label="Reference / note" value={credit.note} onChange={(e) => setCredit({ ...credit, note: e.target.value })} placeholder="e.g. Bank transfer ref 0045821" />
+          <Segmented<CreditKind>
+            label="Credit as"
+            value={credit.kind}
+            onChange={(kind) => setCredit({ ...credit, kind, amount: '' })}
+            options={[
+              { value: 'crypto', label: 'Crypto' },
+              { value: 'usd', label: 'Cash (USD)' },
+            ]}
+          />
+          {credit.kind === 'crypto' && (
+            <SelectField label="Coin received" value={credit.coin} onChange={(e) => setCredit({ ...credit, coin: e.target.value })}>
+              {SUPPORTED_COINS.map((c) => (
+                <option key={c.id} value={c.id}>
+                  {c.name} ({c.symbol})
+                </option>
+              ))}
+            </SelectField>
+          )}
+          <TextField
+            label={credit.kind === 'usd' ? 'Amount (USD)' : `Amount received (${creditCoin?.symbol})`}
+            inputMode="decimal"
+            placeholder={credit.kind === 'usd' ? '0.00' : '0.00000000'}
+            value={credit.amount}
+            onChange={(e) => setCredit({ ...credit, amount: e.target.value })}
+            hint={
+              credit.kind === 'usd'
+                ? 'Added to the cash balance.'
+                : coinPrice > 0
+                  ? `${creditAmount > 0 ? `≈ ${formatMoney(creditUsd)} · ` : ''}1 ${creditCoin?.symbol} = ${formatMoney(coinPrice)}. Added to the user’s ${creditCoin?.symbol} balance, not cash.`
+                  : `Added to the user’s ${creditCoin?.symbol} balance, not cash. Live price unavailable, so the USD value is recorded as $0.`
+            }
+          />
+          <TextField
+            label="Reference / note"
+            value={credit.note}
+            onChange={(e) => setCredit({ ...credit, note: e.target.value })}
+            placeholder={credit.kind === 'usd' ? 'e.g. Bank transfer ref 0045821' : 'e.g. Transaction hash 0x3f…'}
+          />
         </div>
       </Modal>
     </section>

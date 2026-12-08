@@ -17,6 +17,7 @@ import type {
   Result,
   Settings,
   Transaction,
+  Transfer,
   User,
   UserPrefs,
   Withdrawal,
@@ -116,10 +117,10 @@ export async function signIn(userId: string): Promise<Result> {
 
 
 /** Find the account for an email address (demo sign-in: no passwords until a real backend exists). */
-export async function signInWithEmail(email: string, password = ''): Promise<Result> {
+export async function signInWithEmail(email: string, password = '', remember = true): Promise<Result> {
   const e = email.trim().toLowerCase();
   if (!EMAIL_RE.test(e)) return fail('Enter a valid email address.');
-  if (REMOTE) return R.signInWithPassword(e, password);
+  if (REMOTE) return R.signInWithPassword(e, password, remember);
   const user = getState().users.find((u) => u.email.toLowerCase() === e);
   if (!user) return fail('No account uses that email. Create one instead.');
   return signIn(user.id);
@@ -407,8 +408,8 @@ export interface TransferInput {
  * platform, so no admin approval is needed. The sender must be verified, which stops sign-up
  * bonuses being farmed by moving them out of throwaway accounts.
  */
-export async function transferToUser(senderId: string, input: TransferInput): Promise<Result> {
-  if (REMOTE) return R.call('transfer_to_user', { p_email: input.email, p_asset: input.asset, p_amount: input.amount, p_usd_value: input.usdValue, p_note: input.note ?? null });
+export async function transferToUser(senderId: string, input: TransferInput): Promise<Result<{ id: string }>> {
+  if (REMOTE) return R.call<{ id: string }>('transfer_to_user', { p_email: input.email, p_asset: input.asset, p_amount: input.amount, p_usd_value: input.usdValue, p_note: input.note ?? null });
   await sleep(NETWORK_DELAY);
   const { user: sender, error } = activeUser(senderId);
   if (!sender) return fail(error!);
@@ -426,22 +427,38 @@ export async function transferToUser(senderId: string, input: TransferInput): Pr
   const note = input.note?.trim().slice(0, 80) || undefined;
   const usd = input.asset === 'usd' ? amount : roundUsd(Math.max(0, input.usdValue));
   const what = input.asset === 'usd' ? usdLabel(amount) : `${amount} ${assetLabel(input.asset)}`;
+  const receipt: Transfer = {
+    id: uid('tr_'),
+    reference: `CW-${Math.random().toString(16).slice(2, 12).toUpperCase().padEnd(10, '0')}`,
+    senderId: sender.id,
+    recipientId: recipient.id,
+    senderName: sender.name,
+    senderEmail: sender.email,
+    recipientName: recipient.name,
+    recipientEmail: recipient.email,
+    asset: input.asset,
+    amount,
+    usdValue: usd,
+    note,
+    createdAt: Date.now(),
+  };
   setState((s) =>
     audit(
       {
         ...patchUser(patchUser(s, sender.id, (u) => adjust(u, input.asset, -amount)), recipient.id, (u) => adjust(u, input.asset, amount)),
+        transfers: [receipt, ...(s.transfers ?? [])],
         transactions: [
-          tx({ userId: recipient.id, type: 'transfer_in', title: `Received from ${sender.name}`, detail: note ?? (input.asset === 'usd' ? 'In-app transfer' : what), usd, status: 'completed' }),
-          tx({ userId: sender.id, type: 'transfer_out', title: `Sent to ${recipient.name}`, detail: note ?? (input.asset === 'usd' ? 'In-app transfer' : what), usd: -usd, status: 'completed' }),
+          tx({ userId: recipient.id, type: 'transfer_in', title: `Received from ${sender.name}`, detail: note ?? (input.asset === 'usd' ? 'In-app transfer' : what), usd, status: 'completed', refId: receipt.id }),
+          tx({ userId: sender.id, type: 'transfer_out', title: `Sent to ${recipient.name}`, detail: note ?? (input.asset === 'usd' ? 'In-app transfer' : what), usd: -usd, status: 'completed', refId: receipt.id }),
           ...s.transactions,
         ],
         notifications: [notify(recipient.id, 'Money received', `${sender.name} sent you ${what}${note ? `: “${note}”` : '.'}`, 'success'), ...s.notifications],
       },
       'In-app transfer',
-      `${what} · ${sender.email} → ${recipient.email}`,
+      `${what} · ${sender.email} → ${recipient.email} · ${receipt.reference}`,
     ),
   );
-  return { ok: true, message: `Sent ${what} to ${recipient.name.split(' ')[0]}` };
+  return { ok: true, data: { id: receipt.id }, message: `Sent ${what} to ${recipient.name.split(' ')[0]}` };
 }
 
 // ---------------------------------------------------------------- swap
@@ -603,29 +620,55 @@ export async function reviewKyc(id: string, approve: boolean, note?: string): Pr
   return { ok: true, message: approve ? 'User verified' : 'Verification rejected' };
 }
 
-export async function reviewDeposit(id: string, approve: boolean, note?: string): Promise<Result> {
-  if (REMOTE) return R.call('review_deposit', { p_id: id, p_approve: approve, p_note: note ?? null });
+/**
+ * Approve or reject a deposit. `receivedAmount` is what actually arrived (checked on the block
+ * explorer); leave it out to credit the amount the user entered.
+ */
+export async function reviewDeposit(id: string, approve: boolean, note?: string, receivedAmount?: number): Promise<Result> {
+  if (REMOTE) return R.call('review_deposit', { p_id: id, p_approve: approve, p_note: note ?? null, p_amount: receivedAmount ?? null });
   await sleep(NETWORK_DELAY);
   const dep = getState().deposits.find((d) => d.id === id);
   if (!dep || dep.status !== 'pending') return fail('Deposit is no longer pending.');
+  let amount = dep.amount;
+  if (approve && receivedAmount !== undefined) {
+    if (!Number.isFinite(receivedAmount)) return fail('Enter a valid amount.');
+    amount = dep.asset === 'usd' ? roundUsd(receivedAmount) : roundCoin(receivedAmount);
+    if (!(amount > 0)) return fail('Enter an amount greater than zero.');
+  }
+  const changed = amount !== dep.amount;
+  const usdValue = changed ? roundUsd((dep.usdValue * amount) / dep.amount) : dep.usdValue;
+  const fmt = (n: number) => (dep.asset === 'usd' ? usdLabel(n) : `${n} ${assetLabel(dep.asset)}`);
+  const finalNote = note || (changed ? `User reported ${fmt(dep.amount)}; ${fmt(amount)} received.` : undefined);
   setState((s) => {
     let next: AppState = {
       ...s,
-      deposits: s.deposits.map((d) => (d.id === id ? { ...d, status: approve ? 'approved' : 'rejected', reviewedAt: Date.now(), note } : d)),
+      deposits: s.deposits.map((d) => (d.id === id ? { ...d, status: approve ? 'approved' : 'rejected', reviewedAt: Date.now(), note: finalNote, amount, usdValue } : d)),
       transactions: s.transactions.map((t) =>
-        t.refId === id ? { ...t, status: approve ? 'completed' : 'failed', detail: approve ? 'Credited to your wallet' : note || 'Deposit rejected' } : t,
+        t.refId === id
+          ? {
+              ...t,
+              status: approve ? 'completed' : 'failed',
+              usd: approve ? usdValue : t.usd,
+              detail: !approve ? finalNote || 'Deposit rejected' : changed ? `${fmt(amount)} received and credited` : 'Credited to your wallet',
+            }
+          : t,
       ),
       notifications: [
         approve
-          ? notify(dep.userId, 'Deposit credited', `${dep.amount} ${assetLabel(dep.asset)} has been added to your balance.`, 'success')
-          : notify(dep.userId, 'Deposit rejected', note || 'We could not confirm this deposit.', 'error'),
+          ? notify(
+              dep.userId,
+              'Deposit credited',
+              `${fmt(amount)} has been added to your balance.${changed ? ` This is the amount that arrived, which differs from the ${fmt(dep.amount)} you entered.` : ''}`,
+              'success',
+            )
+          : notify(dep.userId, 'Deposit rejected', finalNote || 'We could not confirm this deposit.', 'error'),
         ...s.notifications,
       ],
     };
-    if (approve) next = patchUser(next, dep.userId, (u) => adjust(u, dep.asset, dep.amount));
-    return audit(next, approve ? 'Deposit approved' : 'Deposit rejected', `${dep.amount} ${assetLabel(dep.asset)} · ${dep.id}`);
+    if (approve) next = patchUser(next, dep.userId, (u) => adjust(u, dep.asset, amount));
+    return audit(next, approve ? 'Deposit approved' : 'Deposit rejected', `${fmt(amount)}${changed ? ` (user reported ${fmt(dep.amount)})` : ''} · ${dep.id}`);
   });
-  return { ok: true, message: approve ? 'Deposit approved and balance credited' : 'Deposit rejected' };
+  return { ok: true, message: approve ? `Deposit approved and ${fmt(amount)} credited` : 'Deposit rejected' };
 }
 
 export async function reviewWithdrawal(id: string, approve: boolean, note?: string): Promise<Result> {

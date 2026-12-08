@@ -1,12 +1,16 @@
 import { useState } from 'react';
 import { reviewDeposit, reviewKyc, reviewWithdrawal } from '../../lib/actions';
 import { coinMeta } from '../../lib/coins';
-import { formatCrypto, formatDate, formatMoney, shortAddress, timeAgo } from '../../lib/format';
+import { explorerTxUrl } from '../../lib/config';
+import { formatCrypto, formatDate, formatMoney, parseAmount, shortAddress, timeAgo } from '../../lib/format';
 import { useAction } from '../../hooks/useAction';
 import { useAppState } from '../../hooks/useAppState';
-import type { AppState, Result, ReviewStatus } from '../../types';
+import type { AppState, Deposit, Result, ReviewStatus } from '../../types';
+import { Button } from '../Button';
 import { EmptyState } from '../EmptyState';
-import { Segmented } from '../Field';
+import { Segmented, TextField } from '../Field';
+import { Icon } from '../Icon';
+import { Modal } from '../Modal';
 import { StatusBadge } from '../StatusBadge';
 import { CopyButton } from '../CopyButton';
 import { ReviewActions } from './ReviewActions';
@@ -96,6 +100,11 @@ export function DepositQueue() {
   const user = useUserLookup(s);
   const [filter, setFilter] = useState<Filter>('pending');
   const r = useReview(reviewDeposit);
+  const { run, pending } = useAction();
+  // Crypto deposits: the admin confirms how much actually arrived before crediting.
+  const [confirming, setConfirming] = useState<Deposit | null>(null);
+  const [received, setReceived] = useState('');
+  const receivedAmount = parseAmount(received);
   const list = byFilter(s.deposits, filter);
   const pendingCount = s.deposits.filter((d) => d.status === 'pending').length;
   return (
@@ -143,13 +152,97 @@ export function DepositQueue() {
                   <td data-label="Status">
                     <StatusBadge status={d.status} />
                   </td>
-                  <td data-label="">{d.status === 'pending' && <ReviewActions subject="deposit" busy={r.busy(d.id)} onApprove={() => r.approve(d.id)} onReject={(n) => r.reject(d.id, n)} approveLabel="Confirm & credit" />}</td>
+                  <td data-label="">
+                    {d.status === 'pending' && (
+                      <ReviewActions
+                        subject="deposit"
+                        busy={r.busy(d.id)}
+                        onApprove={() => {
+                          if (d.asset === 'usd') return r.approve(d.id);
+                          setReceived(String(d.amount));
+                          setConfirming(d);
+                        }}
+                        onReject={(n) => r.reject(d.id, n)}
+                        approveLabel="Confirm & credit"
+                      />
+                    )}
+                  </td>
                 </tr>
               ))}
             </tbody>
           </table>
         </div>
       )}
+      <Modal
+        open={!!confirming}
+        onClose={() => setConfirming(null)}
+        title="Confirm amount received"
+        description="Check the transaction on the block explorer and enter what actually arrived. The user is credited that amount in the coin, not in cash."
+        size="sm"
+        footer={
+          <div className="row-gap">
+            <Button variant="secondary" onClick={() => setConfirming(null)}>
+              Cancel
+            </Button>
+            <Button
+              variant="success"
+              loading={pending === 'confirm-deposit'}
+              onClick={async () => {
+                if (!confirming) return;
+                const res = await run('confirm-deposit', () => reviewDeposit(confirming.id, true, undefined, receivedAmount));
+                if (res.ok) setConfirming(null);
+              }}
+            >
+              Credit {receivedAmount > 0 && confirming ? amountLabel(confirming.asset, receivedAmount) : ''}
+            </Button>
+          </div>
+        }
+      >
+        {confirming && (
+          <div className="stack-16">
+            <dl className="quote">
+              <div>
+                <dt>User</dt>
+                <dd>{user(confirming.userId)?.email}</dd>
+              </div>
+              <div>
+                <dt>Network</dt>
+                <dd>{confirming.network ?? sym(confirming.asset)}</dd>
+              </div>
+              <div>
+                <dt>User says they sent</dt>
+                <dd className="t-label ink">{amountLabel(confirming.asset, confirming.amount)}</dd>
+              </div>
+              {confirming.reference && (
+                <div>
+                  <dt>Transaction</dt>
+                  <dd>
+                    {explorerTxUrl(confirming.network, confirming.reference) ? (
+                      <a className="ink-blue t-label" href={explorerTxUrl(confirming.network, confirming.reference)} target="_blank" rel="noopener noreferrer">
+                        {shortAddress(confirming.reference, 8, 4)} <Icon name="external" size={14} />
+                      </a>
+                    ) : (
+                      <code>{shortAddress(confirming.reference, 8, 4)}</code>
+                    )}
+                  </dd>
+                </div>
+              )}
+            </dl>
+            <TextField
+              label={`Amount received (${sym(confirming.asset)})`}
+              inputMode="decimal"
+              value={received}
+              onChange={(e) => setReceived(e.target.value)}
+              error={received && !(receivedAmount > 0) ? 'Enter a valid amount.' : undefined}
+              hint={
+                receivedAmount > 0 && receivedAmount !== confirming.amount
+                  ? `Differs from what the user entered. They’ll be told the amount that arrived.`
+                  : 'Change this if a different amount arrived (e.g. network fees were taken).'
+              }
+            />
+          </div>
+        )}
+      </Modal>
     </section>
   );
 }

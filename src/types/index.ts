@@ -80,6 +80,24 @@ export interface Deposit {
   note?: string;
 }
 
+/** Receipt for an in-app transfer by email. Names and emails are as they were when it was sent. */
+export interface Transfer {
+  id: string;
+  reference: string;
+  senderId?: string;
+  recipientId?: string;
+  senderName: string;
+  /** Masked (j•••@gmail.com) on the recipient's copy. */
+  senderEmail: string;
+  recipientName: string;
+  recipientEmail: string;
+  asset: AssetId;
+  amount: number;
+  usdValue: number;
+  note?: string;
+  createdAt: number;
+}
+
 export interface Withdrawal {
   id: string;
   userId: string;
@@ -223,6 +241,8 @@ export interface AppState {
   audit: AuditEntry[];
   /** Admin-sent notifications (optional so older saved data still loads). */
   broadcasts?: Broadcast[];
+  /** Receipts for transfers by email (optional so older saved data still loads). */
+  transfers?: Transfer[];
 }
 
 export interface CoinMarket {
