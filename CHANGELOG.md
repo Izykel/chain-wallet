@@ -3,6 +3,8 @@
 ## Unreleased
 
 ### Added
+- **Hide balance.** Eye button on the balance card (or tap the amount) masks the total, the cash/crypto/stocks breakdown, holdings and activity amounts. Remembered per device.
+- **Deposit progress.** Tapping a deposit (Activity or Add Balance → Recent deposits) opens its details with a Submitted → Being reviewed → Credited/Rejected timeline, network and transaction hash. Pending deposits show "Track" in Activity.
 - **Transfer receipts.** Every send-by-email creates a receipt with a reference number (`CW-…`), date, both parties, asset, amount, USD value at the time, fee and note. It opens straight after sending, and from Activity for both sender and recipient (rows marked "Receipt"). "Print or save PDF" prints only the receipt. The recipient's copy masks the sender's email. Receipts live in the new `transfers` table (read-only to users, migration `…10_receipts_and_received_amounts`). Transfers made before this have no receipt.
 - **Admin: credit crypto, not just cash.** Users → Add balance now starts on "Crypto": pick the coin received and enter the coin amount (shows the live USD value). "Cash (USD)" is the other option.
 - **Admin: credit the amount that actually arrived.** Confirming a crypto or wallet deposit opens a dialog with the user's figure, the network and a block-explorer link for the transaction hash (Bitcoin, Ethereum, BNB Smart Chain, Solana). The admin can change the amount; the user is credited that, told about the difference, and the original figure is kept in the deposit note and audit log.

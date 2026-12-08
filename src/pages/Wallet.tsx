@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { useHideBalance, MASK } from '../hooks/useHideBalance';
 import { Link } from 'react-router-dom';
 import { ActionCircles } from '../components/ActionTiles';
 import { ActivityList } from '../components/ActivityList';
@@ -35,6 +36,8 @@ export default function Wallet() {
     setSheet(s);
   };
 
+  const hidden = useHideBalance();
+  const hide = (v: string) => (hidden ? MASK : v);
   return (
     <div>
       <PageHeader title="Wallet" subtitle="Your balance. Your next move." />
@@ -52,15 +55,15 @@ export default function Wallet() {
           <div className="summary-card">
             <div>
               <p className="t-caption muted">Cash balance</p>
-              <p className="t-label ink">{money(cash)}</p>
+              <p className="t-label ink">{hide(money(cash))}</p>
             </div>
             <div>
               <p className="t-caption muted">Crypto</p>
-              <p className="t-label ink">{money(cryptoValue)}</p>
+              <p className="t-label ink">{hide(money(cryptoValue))}</p>
             </div>
             <div>
               <p className="t-caption muted">Stocks</p>
-              <p className="t-label ink">{money(stockValue)}</p>
+              <p className="t-label ink">{hide(money(stockValue))}</p>
             </div>
           </div>
         </div>
@@ -78,7 +81,7 @@ export default function Wallet() {
             {holdings.length ? (
               <div className="list-card">
                 {holdings.map((h) => (
-                  <AssetRow key={h.market.id} market={h.market} amount={h.amount} value={money(h.value)} onClick={() => open('send', h.market.id)} />
+                  <AssetRow key={h.market.id} market={h.market} amount={h.amount} value={hide(money(h.value))} sub={hidden ? `${MASK} ${h.market.symbol}` : undefined} onClick={() => open('send', h.market.id)} />
                 ))}
               </div>
             ) : (

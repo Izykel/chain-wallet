@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { SUPPORTED_COINS } from '../lib/coins';
 import { usePrices } from '../hooks/usePrices';
 import { useToast } from '../hooks/useToast';
+import { MASK, toggleHideBalance, useHideBalance } from '../hooks/useHideBalance';
 import { CoinIcon } from './CoinIcon';
 import { Icon } from './Icon';
 
@@ -18,6 +19,7 @@ export function BalanceCard({ total, currency, loading }: BalanceCardProps) {
   const { markets, refresh } = usePrices();
   const toast = useToast();
   const [menu, setMenu] = useState(false);
+  const hidden = useHideBalance();
   const menuRef = useRef<HTMLDivElement>(null);
   const tokens = SUPPORTED_COINS.slice(0, 3);
   const extra = SUPPORTED_COINS.length - tokens.length;
@@ -40,9 +42,15 @@ export function BalanceCard({ total, currency, loading }: BalanceCardProps) {
       <div className="balance__layer balance__layer--orange" aria-hidden />
       <div className="balance__layer balance__layer--periwinkle" aria-hidden />
       <div className="balance__card">
-        <p className="balance__label">Total Balance</p>
-        <p className={`balance__value ${loading ? 'is-loading' : ''}`} aria-live="polite">
-          {total}
+        <div className="balance__label">
+          <span>Total Balance</span>
+          <button className="balance__eye" onClick={toggleHideBalance} aria-pressed={hidden} aria-label={hidden ? 'Show balance' : 'Hide balance'}>
+            <Icon name={hidden ? 'eyeShow' : 'eyeHide'} size={18} />
+          </button>
+        </div>
+        {/* Tapping the amount also toggles; the eye button is the keyboard/screen-reader control. */}
+        <p className={`balance__value ${loading ? 'is-loading' : ''} ${hidden ? 'is-hidden' : ''}`} aria-live="polite" onClick={toggleHideBalance}>
+          {hidden ? <span aria-label="Balance hidden">{MASK}</span> : total}
         </p>
         <button className="balance__tokens" onClick={() => navigate('/markets')} aria-label={`View all ${SUPPORTED_COINS.length} supported assets`}>
           {tokens.map((c) => (

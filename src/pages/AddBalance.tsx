@@ -6,6 +6,7 @@ import { SelectField, TextField } from '../components/Field';
 import { Icon, type IconName } from '../components/Icon';
 import { PageHeader } from '../components/PageHeader';
 import { StatusBadge } from '../components/StatusBadge';
+import { DepositModal } from '../components/DepositModal';
 import { connectWallet, requestDeposit } from '../lib/actions';
 import { DEPOSIT_COINS, coinMeta, isDepositCoin } from '../lib/coins';
 import { ENDPOINTS, LIMITS } from '../lib/config';
@@ -37,6 +38,7 @@ export default function AddBalance() {
   const initial = params.get('method');
   const [method, setMethod] = useState<Method>(METHODS.find((m) => m.id === initial && m.available)?.id ?? DEFAULT_METHOD);
   const mine = deposits.filter((d) => d.userId === user.id).slice(0, 5);
+  const [detailId, setDetailId] = useState<string | null>(null);
   const money = useMoney();
 
   const choose = (m: Method) => {
@@ -86,7 +88,8 @@ export default function AddBalance() {
               </h2>
               <ul className="list-card">
                 {mine.map((d) => (
-                  <li key={d.id} className="kv kv--row">
+                  <li key={d.id} className="kv kv--row activity__row--link">
+                    <button type="button" className="activity__hit" aria-label={`${d.status === 'pending' ? 'Track' : 'View'} deposit`} onClick={() => setDetailId(d.id)} />
                     <span>
                       <span className="t-label ink block">{d.asset === 'usd' ? money(d.amount) : formatCrypto(d.amount, coinMeta(d.asset)?.symbol ?? '')}</span>
                       <span className="t-caption muted">
@@ -97,6 +100,7 @@ export default function AddBalance() {
                   </li>
                 ))}
               </ul>
+              <DepositModal deposit={mine.find((d) => d.id === detailId) ?? null} onClose={() => setDetailId(null)} />
             </section>
           )}
         </div>

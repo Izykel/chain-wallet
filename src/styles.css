@@ -623,9 +623,34 @@ hr {
 .balance__label {
   position: absolute;
   left: 24px;
-  top: 24px;
+  top: 14px;
+  display: flex;
+  align-items: center;
+  gap: 2px;
   font-size: 14px;
   font-weight: 500;
+}
+.balance__eye {
+  width: 40px;
+  height: 40px;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  color: rgba(255, 255, 255, 0.85);
+  transition: background 0.2s;
+}
+.balance__eye:hover {
+  background: rgba(255, 255, 255, 0.14);
+}
+.balance__eye:focus-visible {
+  outline: 2px solid #fff;
+  outline-offset: -2px;
+}
+.balance__value {
+  cursor: pointer;
+}
+.balance__value.is-hidden {
+  letter-spacing: 2px;
 }
 .balance__value {
   position: absolute;
@@ -3045,6 +3070,91 @@ svg.avatar {
   line-height: 1.15;
   color: var(--ink);
   font-variant-numeric: tabular-nums;
+}
+
+/* --------------------------------------------------------------- deposit progress */
+.timeline {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.tl-step {
+  position: relative;
+  display: grid;
+  grid-template-columns: 24px 1fr;
+  gap: 12px;
+  padding-bottom: 18px;
+}
+.tl-step:last-child {
+  padding-bottom: 0;
+}
+/* Line joining each dot to the next. */
+.tl-step::before {
+  content: '';
+  position: absolute;
+  left: 11px;
+  top: 26px;
+  bottom: 2px;
+  width: 2px;
+  border-radius: 1px;
+  background: var(--line);
+}
+.tl-step:last-child::before {
+  display: none;
+}
+.tl-step--done::before {
+  background: var(--positive);
+}
+.tl-step__dot {
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  border: 2px solid var(--line);
+  background: var(--surface);
+}
+.tl-step--done .tl-step__dot {
+  border-color: var(--positive);
+  background: var(--positive);
+  color: var(--surface);
+}
+.tl-step--failed .tl-step__dot {
+  border-color: var(--negative);
+  background: var(--negative);
+  color: var(--surface);
+}
+/* The check and cross icons carry their own colour; show them knocked out of the filled dot. */
+.tl-step__dot .icon {
+  color: var(--surface);
+}
+.tl-step--current .tl-step__dot {
+  border-color: var(--blue);
+}
+.tl-step--current .tl-step__dot::after {
+  content: '';
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--blue);
+  animation: step-pulse 1.6s ease-in-out infinite;
+}
+.tl-step--upcoming .tl-step__text .t-label {
+  color: var(--muted);
+}
+.tl-step--failed .tl-step__text .t-label {
+  color: var(--negative);
+}
+@keyframes step-pulse {
+  50% {
+    opacity: 0.35;
+    transform: scale(0.7);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .tl-step--current .tl-step__dot::after {
+    animation: none;
+  }
 }
 
 /* --------------------------------------------------------------- transfer receipt */
