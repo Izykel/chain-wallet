@@ -6,7 +6,7 @@ import { Icon } from '../components/Icon';
 import { Modal } from '../components/Modal';
 import { PageHeader } from '../components/PageHeader';
 import { invest, redeem } from '../lib/actions';
-import { accruedInterest, annualised, periodProgress, positionValue } from '../lib/earn';
+import { accruedInterest, periodProgress, positionValue } from '../lib/earn';
 import { formatDate, parseAmount } from '../lib/format';
 import { useAction } from '../hooks/useAction';
 import { useAppState, useUser } from '../hooks/useAppState';
@@ -34,7 +34,6 @@ export default function Earn() {
 
   const amount = parseAmount(amountStr);
   const error = !amountStr ? 'Enter an amount.' : !(amount > 0) ? 'Enter a valid amount.' : amount > user.usd ? 'Amount is more than your wallet balance.' : undefined;
-  const projected = amount > 0 ? amount * (settings.earnRatePct / 100) : 0;
 
   const submit = async () => {
     setTouched(true);
@@ -63,10 +62,8 @@ export default function Earn() {
       <div className="earn-hero">
         <div>
           <p className="earn-hero__kicker">{settings.seasonLabel}</p>
-          <p className="earn-hero__rate">
-            {settings.earnRatePct}% <span>every {settings.earnPeriodDays} days</span>
-          </p>
-          <p className="earn-hero__sub">≈ {annualised(settings.earnRatePct, settings.earnPeriodDays).toFixed(2)}% per year · accrues daily · no lock-up</p>
+          <p className="earn-hero__title">Stake your balance and earn rewards</p>
+          <p className="earn-hero__sub">Rewards accrue daily · no lock-up</p>
         </div>
         <Icon name="earn" size={24} className="earn-hero__icon" />
       </div>
@@ -85,7 +82,7 @@ export default function Earn() {
               value={amountStr}
               onChange={(e) => setAmountStr(e.target.value)}
               error={touched ? error : undefined}
-              hint={projected > 0 ? `You’ll earn about ${money(projected)} every ${settings.earnPeriodDays} days` : 'Stake any amount, or all of it.'}
+              hint="Stake any amount, or all of it."
               trailing={
                 <button type="button" className="chip-btn" onClick={() => setAmountStr(user.usd.toFixed(2))}>
                   All
@@ -102,7 +99,7 @@ export default function Earn() {
             <Button type="submit" block size="lg" loading={pending === 'invest'} disabled={user.status === 'suspended'}>
               Stake {amount > 0 ? money(amount) : ''}
             </Button>
-            <p className="t-caption muted">Rate and duration are locked for each stake when you make it. Season rates are set by Chain Wallet and can change for new stakes.</p>
+            <p className="t-caption muted">Rewards are set by Chain Wallet and can change for new stakes. Each stake keeps the terms it started with.</p>
           </form>
         </section>
 
@@ -152,7 +149,7 @@ export default function Earn() {
                       <div>
                         <p className="t-label ink tabular">{money(positionValue(i, now))}</p>
                         <p className="t-caption muted">
-                          {money(i.principal)} at {i.ratePct}% / {i.periodDays}d · {i.season}
+                          {money(i.principal)} staked · {i.season}
                         </p>
                       </div>
                       <Button size="sm" variant="secondary" onClick={() => openWithdraw(i)}>

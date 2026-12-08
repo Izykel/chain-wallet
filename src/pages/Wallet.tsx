@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
-import { ActionTiles } from '../components/ActionTiles';
+import { ActionCircles } from '../components/ActionTiles';
 import { ActivityList } from '../components/ActivityList';
 import { AssetRow } from '../components/AssetRow';
 import { BalanceCard } from '../components/BalanceCard';
@@ -41,11 +41,11 @@ export default function Wallet() {
       <div className="grid-2">
         <div className="stack-20">
           <BalanceCard total={money(total)} currency={user.prefs.currency} loading={status === 'loading'} />
-          <ActionTiles
+          <ActionCircles
             label="Transfer"
             items={[
-              { key: 'send', label: 'Send', icon: 'up', onClick: () => open('send') },
-              { key: 'receive', label: 'Receive', icon: 'down', onClick: () => open('receive') },
+              { key: 'send', label: 'Send', icon: 'send', onClick: () => open('send') },
+              { key: 'receive', label: 'Receive', icon: 'receive', onClick: () => open('receive') },
               { key: 'swap', label: 'Swap', icon: 'swap', onClick: () => open('swap') },
             ]}
           />

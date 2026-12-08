@@ -9,8 +9,7 @@ export interface ActionTile {
   disabled?: boolean;
 }
 
-/** "Actions / Money movement" tile group (also used for card quick controls). */
-/** Home "money movement" row: circular buttons with the label underneath. */
+/** Circular action buttons with the label underneath (Home money movement, Wallet transfers). */
 export function ActionCircles({ items, label }: { items: ActionTile[]; label: string }) {
   return (
     <div className="circles" role="group" aria-label={label}>
@@ -26,6 +25,7 @@ export function ActionCircles({ items, label }: { items: ActionTile[]; label: st
   );
 }
 
+/** Rounded-square tile group (card quick controls). */
 export function ActionTiles({ items, tall, label }: { items: ActionTile[]; tall?: boolean; label: string }) {
   return (
     <div className={`tiles ${tall ? 'tiles--tall' : ''}`} role="group" aria-label={label}>

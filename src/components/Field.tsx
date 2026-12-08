@@ -1,4 +1,5 @@
-import { useId, type InputHTMLAttributes, type ReactNode, type SelectHTMLAttributes, type TextareaHTMLAttributes } from 'react';
+import { useId, useState, type InputHTMLAttributes, type ReactNode, type SelectHTMLAttributes, type TextareaHTMLAttributes } from 'react';
+import { Icon } from './Icon';
 
 interface Wrap {
   label: string;
@@ -7,16 +8,39 @@ interface Wrap {
   trailing?: ReactNode;
 }
 
-export function TextField({ label, hint, error, trailing, className = '', ...rest }: Wrap & InputHTMLAttributes<HTMLInputElement>) {
+export function TextField({ label, hint, error, trailing, className = '', type, ...rest }: Wrap & InputHTMLAttributes<HTMLInputElement>) {
   const id = useId();
+  const secret = type === 'password';
+  const [shown, setShown] = useState(false);
   return (
     <div className={`field ${error ? 'field--error' : ''} ${className}`}>
       <label htmlFor={id} className="field__label">
         {label}
       </label>
-      <div className="field__control">
-        <input id={id} className="field__input" aria-invalid={!!error || undefined} aria-describedby={hint || error ? `${id}-hint` : undefined} {...rest} />
-        {trailing && <div className="field__trailing">{trailing}</div>}
+      <div className={`field__control ${secret ? 'field__control--reveal' : ''}`}>
+        <input
+          id={id}
+          type={secret && shown ? 'text' : type}
+          className="field__input"
+          aria-invalid={!!error || undefined}
+          aria-describedby={hint || error ? `${id}-hint` : undefined}
+          {...(secret ? { autoCapitalize: 'none', autoCorrect: 'off', spellCheck: false } : {})}
+          {...rest}
+        />
+        {secret && (
+          <button
+            type="button"
+            className="field__reveal"
+            aria-label={`${shown ? 'Hide' : 'Show'} ${label.toLowerCase()}`}
+            aria-pressed={shown}
+            aria-controls={id}
+            disabled={rest.disabled}
+            onClick={() => setShown((v) => !v)}
+          >
+            <Icon name={shown ? 'eyeHide' : 'eyeShow'} size={20} />
+          </button>
+        )}
+        {trailing && !secret && <div className="field__trailing">{trailing}</div>}
       </div>
       {(error || hint) && (
         <p id={`${id}-hint`} className={error ? 'field__error' : 'field__hint'}>

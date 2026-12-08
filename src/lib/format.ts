@@ -66,6 +66,12 @@ export function uid(prefix = ''): string {
 
 export const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
+/** Same rule the database uses for send-by-email. */
+export const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
+
+/** "$5", "$10,000", "$2.50": dollars without forced cents, for limits and short messages. */
+export const usdLabel = (n: number) => `$${n.toLocaleString('en-US', { minimumFractionDigits: n % 1 ? 2 : 0, maximumFractionDigits: 2 })}`;
+
 /** Parses user-typed amounts like "1,250.50". Returns NaN for invalid input. */
 export function parseAmount(input: string): number {
   const clean = input.replace(/,/g, '').trim();

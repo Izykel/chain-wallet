@@ -129,7 +129,6 @@ export function PricesProvider({ children }: { children: ReactNode }) {
   const value = useMemo<PricesValue>(() => {
     const prices = Object.fromEntries(Object.values(markets).map((m) => [m.id, m.price]));
     return { markets, prices, fx, status, lastUpdated, refresh };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [markets, fx, status, lastUpdated]);
 
   return <PricesContext.Provider value={value}>{children}</PricesContext.Provider>;

@@ -8,7 +8,8 @@ import { PageHeader } from '../components/PageHeader';
 import { StatusBadge } from '../components/StatusBadge';
 import { connectWallet, requestDeposit } from '../lib/actions';
 import { DEPOSIT_COINS, coinMeta, isDepositCoin } from '../lib/coins';
-import { formatCrypto, parseAmount, shortAddress, timeAgo, uid } from '../lib/format';
+import { ENDPOINTS, LIMITS } from '../lib/config';
+import { formatCrypto, parseAmount, shortAddress, timeAgo, uid, usdLabel } from '../lib/format';
 import { depositAddress } from '../lib/hotWallet';
 import { chainName, connectInjectedWallet, getChainId, hasInjectedWallet, sendNative, walletErrorMessage } from '../lib/web3';
 import { useAction } from '../hooks/useAction';
@@ -16,6 +17,7 @@ import { useAppState, useUser } from '../hooks/useAppState';
 import { useMoney } from '../hooks/useMoney';
 import { usePrices } from '../hooks/usePrices';
 import { useToast } from '../hooks/useToast';
+import { REMOTE } from '../lib/supabase';
 
 type Method = 'card' | 'crypto' | 'wallet';
 
@@ -108,8 +110,14 @@ function CardDeposit() {
   const [touched, setTouched] = useState(false);
   const [checkout, setCheckout] = useState<string | null>(null);
   const amount = parseAmount(amountStr);
-  const fee = amount > 0 ? Math.round(amount * 0.015 * 100) / 100 : 0;
-  const error = !amountStr ? 'Enter an amount.' : !(amount >= 5) ? 'Minimum is $5.' : amount > 10000 ? 'Maximum per card deposit is $10,000.' : undefined;
+  const fee = amount > 0 ? Math.round(amount * LIMITS.cardProcessingFeePct) / 100 : 0;
+  const error = !amountStr
+    ? 'Enter an amount.'
+    : !(amount >= LIMITS.cardDepositMinUsd)
+      ? `Minimum is ${usdLabel(LIMITS.cardDepositMinUsd)}.`
+      : amount > LIMITS.cardDepositMaxUsd
+        ? `Maximum per card deposit is ${usdLabel(LIMITS.cardDepositMaxUsd)}.`
+        : undefined;
 
   const start = () => {
     setTouched(true);
@@ -152,7 +160,9 @@ function CardDeposit() {
             <dd className="t-label ink">${(amount + fee).toFixed(2)}</dd>
           </div>
         </dl>
-        <p className="t-caption muted">Demo mode: no provider is connected, so confirming records a pending deposit for admin approval.</p>
+        <p className="t-caption muted">
+          {REMOTE ? 'We’ll add this to your balance once our team confirms your payment.' : 'Demo mode: no provider is connected, so confirming records a pending deposit for admin approval.'}
+        </p>
         <div className="row-gap">
           <Button variant="secondary" onClick={() => setCheckout(null)}>
             Back
@@ -168,7 +178,7 @@ function CardDeposit() {
   return (
     <form className="stack-16" onSubmit={(e) => { e.preventDefault(); start(); }}>
       <h2 className="t-section">Pay with bank card</h2>
-      <TextField label="Amount (USD)" inputMode="decimal" placeholder="100.00" value={amountStr} onChange={(e) => setAmountStr(e.target.value)} error={touched ? error : undefined} hint="Min $5 · Max $10,000 · 1.5% processing fee" />
+      <TextField label="Amount (USD)" inputMode="decimal" placeholder="100.00" value={amountStr} onChange={(e) => setAmountStr(e.target.value)} error={touched ? error : undefined} hint={`Min ${usdLabel(LIMITS.cardDepositMinUsd)} · Max ${usdLabel(LIMITS.cardDepositMaxUsd)} · ${LIMITS.cardProcessingFeePct}% processing fee`} />
       <div className="quick-amounts" role="group" aria-label="Quick amounts">
         {[50, 100, 250, 500].map((v) => (
           <button key={v} type="button" className="chip-btn chip-btn--outline" onClick={() => setAmountStr(String(v))}>
@@ -302,8 +312,9 @@ function WalletDeposit({ connected }: { connected?: string }) {
     setSending(true);
     try {
       const hash = await sendNative(connected, hotWallet, amount);
-      await run('wallet', () => requestDeposit(user.id, { method: 'wallet', asset, amount, usdValue: usd, reference: hash, network: chain ? chainName(chain) : undefined }));
-      setAmountStr('');
+      const r = await run('wallet', () => requestDeposit(user.id, { method: 'wallet', asset, amount, usdValue: usd, reference: hash, network: chain ? chainName(chain) : undefined }));
+      if (r.ok) setAmountStr('');
+      else toast.error(`Your transfer went through, but we couldn’t record it. Contact support with this transaction hash: ${hash}`);
     } catch (e) {
       toast.error(walletErrorMessage(e));
     } finally {
@@ -319,7 +330,7 @@ function WalletDeposit({ connected }: { connected?: string }) {
           <Icon name="alert" size={20} />
           <p className="t-caption">No browser wallet detected. Install MetaMask, Coinbase Wallet or Rabby, then reload this page. On mobile, open Chain Wallet inside your wallet app’s browser.</p>
         </div>
-        <a className="btn btn--secondary btn--md btn--block" href="https://metamask.io/download/" target="_blank" rel="noreferrer noopener">
+        <a className="btn btn--secondary btn--md btn--block" href={ENDPOINTS.metamaskDownload} target="_blank" rel="noreferrer noopener">
           <Icon name="external" size={18} />
           <span>Get MetaMask</span>
         </a>

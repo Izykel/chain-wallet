@@ -21,13 +21,16 @@ import type {
   UserPrefs,
   Withdrawal,
 } from '../types';
-import { DEPOSIT_COIN_IDS, coinMeta } from './coins';
+import { coinMeta } from './coins';
+import { LIMITS } from './config';
 import { positionValue } from './earn';
-import { roundCoin, roundUsd, sleep, uid } from './format';
-import { DEFAULT_DEPOSIT_ADDRESSES, simulatePayout } from './hotWallet';
+import { EMAIL_RE, roundCoin, roundUsd, sleep, uid, usdLabel } from './format';
+import { simulatePayout } from './hotWallet';
 import { makeReferralCode, newUserRecord } from './seed';
 import { getState, setState } from './store';
 import * as R from './remote';
+
+const SPEND_RANGE = `${usdLabel(LIMITS.spendLimitMinUsd)} and ${usdLabel(LIMITS.spendLimitMaxUsd)}`;
 import { REMOTE } from './supabase';
 
 const NETWORK_DELAY = 650;
@@ -93,10 +96,10 @@ function payReferralReward(s: AppState, userId: string): AppState {
         tx({ userId: referrer.id, type: 'referral', title: 'Referral reward', detail: `${friend.name} verified their identity`, usd: reward, status: 'completed', refId: friend.id }),
         ...s.transactions,
       ],
-      notifications: [notify(referrer.id, 'You earned a referral reward', `${first} verified their identity, so ${formatUsd(reward)} was added to your wallet.`, 'success'), ...s.notifications],
+      notifications: [notify(referrer.id, 'You earned a referral reward', `${first} verified their identity, so ${usdLabel(reward)} was added to your wallet.`, 'success'), ...s.notifications],
     },
     'Referral reward paid',
-    `${formatUsd(reward)} → ${referrer.email} for ${friend.email}`,
+    `${usdLabel(reward)} → ${referrer.email} for ${friend.email}`,
   );
 }
 
@@ -111,8 +114,6 @@ export async function signIn(userId: string): Promise<Result> {
   return { ok: true, message: `Welcome back, ${user.name.split(' ')[0]}` };
 }
 
-const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
-const formatUsd = (n: number) => `$${n.toLocaleString('en-US', { minimumFractionDigits: n % 1 ? 2 : 0, maximumFractionDigits: 2 })}`;
 
 /** Find the account for an email address (demo sign-in: no passwords until a real backend exists). */
 export async function signInWithEmail(email: string, password = ''): Promise<Result> {
@@ -188,20 +189,20 @@ export async function registerUser(input: RegisterInput): Promise<Result<{ needs
           notify(
             user.id,
             `Welcome, ${first}`,
-            bonus > 0 ? `${formatUsd(bonus)} has been added to your wallet. Verify your identity to unlock withdrawals.` : 'Verify your identity to unlock withdrawals.',
+            bonus > 0 ? `${usdLabel(bonus)} has been added to your wallet. Verify your identity to unlock withdrawals.` : 'Verify your identity to unlock withdrawals.',
             'success',
           ),
           ...(referrer
-            ? [notify(referrer.id, `${first} joined with your code`, reward > 0 ? `You’ll get ${formatUsd(reward)} when they verify their identity.` : 'Thanks for spreading the word.', 'info')]
+            ? [notify(referrer.id, `${first} joined with your code`, reward > 0 ? `You’ll get ${usdLabel(reward)} when they verify their identity.` : 'Thanks for spreading the word.', 'info')]
             : []),
           ...s.notifications,
         ],
       },
       'User registered',
-      `${email}${referrer ? ` · referred by ${referrer.email}` : ''}${bonus > 0 ? ` · bonus ${formatUsd(bonus)}` : ''}`,
+      `${email}${referrer ? ` · referred by ${referrer.email}` : ''}${bonus > 0 ? ` · bonus ${usdLabel(bonus)}` : ''}`,
     ),
   );
-  return { ok: true, message: bonus > 0 ? `Welcome, ${first}! ${formatUsd(bonus)} is in your wallet.` : `Welcome, ${first}!` };
+  return { ok: true, message: bonus > 0 ? `Welcome, ${first}! ${usdLabel(bonus)} is in your wallet.` : `Welcome, ${first}!` };
 }
 
 export async function signOut(): Promise<Result> {
@@ -328,7 +329,8 @@ export async function requestDeposit(userId: string, input: DepositInput): Promi
   const { user, error } = activeUser(userId);
   if (!user) return { ok: false, error: error! };
   if (!(input.amount > 0)) return { ok: false, error: 'Enter an amount greater than zero.' };
-  if (input.method === 'card' && input.amount < 5) return { ok: false, error: 'Minimum card deposit is $5.' };
+  if (input.method === 'card' && input.amount < LIMITS.cardDepositMinUsd) return { ok: false, error: `Minimum card deposit is ${usdLabel(LIMITS.cardDepositMinUsd)}.` };
+  if (input.method === 'card' && input.amount > LIMITS.cardDepositMaxUsd) return { ok: false, error: `Maximum per card deposit is ${usdLabel(LIMITS.cardDepositMaxUsd)}.` };
   await sleep(NETWORK_DELAY + 300);
   const dep: Deposit = { id: uid('d_'), userId, status: 'pending', createdAt: Date.now(), ...input };
   const label = input.method === 'card' ? 'Bank card' : input.method === 'wallet' ? 'Connected wallet' : 'Crypto transfer';
@@ -423,7 +425,7 @@ export async function transferToUser(senderId: string, input: TransferInput): Pr
   if (amount > balanceOf(sender, input.asset) + 1e-9) return fail(`Insufficient ${assetLabel(input.asset)} balance.`);
   const note = input.note?.trim().slice(0, 80) || undefined;
   const usd = input.asset === 'usd' ? amount : roundUsd(Math.max(0, input.usdValue));
-  const what = input.asset === 'usd' ? formatUsd(amount) : `${amount} ${assetLabel(input.asset)}`;
+  const what = input.asset === 'usd' ? usdLabel(amount) : `${amount} ${assetLabel(input.asset)}`;
   setState((s) =>
     audit(
       {
@@ -568,7 +570,7 @@ export async function setCardFrozen(userId: string, frozen: boolean): Promise<Re
 
 export async function updateCardSettings(userId: string, patch: { spendLimit: number; onlinePayments: boolean }): Promise<Result> {
   await sleep(NETWORK_DELAY);
-  if (!(patch.spendLimit >= 50 && patch.spendLimit <= 50_000)) return fail('Spending limit must be between $50 and $50,000.');
+  if (!(patch.spendLimit >= LIMITS.spendLimitMinUsd && patch.spendLimit <= LIMITS.spendLimitMaxUsd)) return fail(`Spending limit must be between ${SPEND_RANGE}.`);
   if (REMOTE) return R.call('update_card_settings', { p_spend_limit: patch.spendLimit, p_online_payments: patch.onlinePayments });
   setState((s) => patchUser(s, userId, (u) => ({ ...u, card: { ...u.card, ...patch } })));
   return { ok: true, message: 'Card settings saved' };
@@ -742,21 +744,6 @@ export async function sendBroadcast(input: { audience: BroadcastAudience; userId
   );
   const who = ids.length === 1 ? users.find((u) => u.id === ids[0])?.name ?? '1 user' : `${ids.length} users`;
   return { ok: true, message: `Notification sent to ${who}` };
-}
-
-/**
- * Deposit addresses can't be changed from the app any more (they come from .env at build time).
- * Any attempt is refused and written to the audit log so the admin monitoring panel shows it.
- */
-export async function updateDepositAddresses(next: Record<string, string>): Promise<Result> {
-  await sleep(NETWORK_DELAY);
-  const attempted = DEPOSIT_COIN_IDS.filter((id) => next[id]?.trim() && next[id].trim() !== DEFAULT_DEPOSIT_ADDRESSES[id]);
-  if (REMOTE) {
-    await R.call('log_deposit_address_attempt', { p_detail: attempted.map((id) => `${coinMeta(id)!.symbol} → ${next[id].trim()}`).join(' · ') || 'no changes' });
-    return fail('Deposit addresses are locked. They can only be changed in the server’s .env and a redeploy.');
-  }
-  setState((s) => audit(s, 'Deposit address change blocked', attempted.map((id) => `${coinMeta(id)!.symbol} → ${next[id].trim()}`).join(' · ') || 'no changes'));
-  return fail('Deposit addresses are locked. They can only be changed in the server’s .env and a redeploy.');
 }
 
 /** Remove addresses saved by older versions (or written by someone else). They are already ignored. */

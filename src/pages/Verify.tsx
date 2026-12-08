@@ -9,6 +9,7 @@ import { submitKyc, type KycInput } from '../lib/actions';
 import { useAction } from '../hooks/useAction';
 import { useAppState, useUser } from '../hooks/useAppState';
 import type { DocType } from '../types';
+import { REMOTE } from '../lib/supabase';
 
 const COUNTRIES = ['Nigeria', 'Ghana', 'Kenya', 'South Africa', 'United Kingdom', 'United States', 'Canada', 'Germany', 'France', 'Other'];
 const MAX_FILE = 8 * 1024 * 1024;
@@ -121,7 +122,7 @@ export default function Verify() {
             <FileInput label="Photo of document" fileName={form.docFileName} onChange={onFile('docFileName')} error={touched ? e2.docFileName : undefined} />
             <FileInput label="Selfie holding your document" fileName={form.selfieFileName} onChange={onFile('selfieFileName')} error={touched ? e2.selfieFileName : undefined} />
             {fileError && <p className="field__error">{fileError}</p>}
-            <p className="t-caption muted">Demo mode: only file names are stored. In production, documents upload to your KYC provider (e.g. Smile ID, Sumsub, Persona).</p>
+            {!REMOTE && <p className="t-caption muted">Demo mode: only file names are stored. In production, documents upload to your KYC provider (e.g. Smile ID, Sumsub, Persona).</p>}
             <div className="row-gap">
               <Button variant="secondary" onClick={() => setStep(1)}>
                 Back

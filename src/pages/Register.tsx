@@ -6,7 +6,7 @@ import { Segmented, TextField } from '../components/Field';
 import { Icon } from '../components/Icon';
 import { lookupReferrer, registerUser } from '../lib/actions';
 import { REMOTE } from '../lib/supabase';
-import { formatMoney } from '../lib/format';
+import { EMAIL_RE, formatMoney } from '../lib/format';
 import { useAction } from '../hooks/useAction';
 import { useAppState } from '../hooks/useAppState';
 import type { Gender } from '../types';
@@ -41,7 +41,7 @@ export default function Register() {
 
   const errors = {
     name: form.name.trim().length < 2 ? 'Enter your full name.' : undefined,
-    email: /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(form.email.trim()) ? undefined : 'Enter a valid email address.',
+    email: EMAIL_RE.test(form.email.trim()) ? undefined : 'Enter a valid email address.',
     gender: gender ? undefined : 'Choose one. It sets your profile character, and you can upload a photo later.',
     password: REMOTE && form.password.length < 8 ? 'Use at least 8 characters.' : undefined,
     code: form.code.trim() && referrer === null ? 'That code isn’t valid. Check it, or leave this empty.' : form.code.trim() && referrer === undefined ? 'Checking the code…' : undefined,

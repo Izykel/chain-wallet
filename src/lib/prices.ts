@@ -6,10 +6,11 @@
  */
 import type { CoinMarket, Currency } from '../types';
 import { SUPPORTED_COINS } from './coins';
+import { ENDPOINTS } from './config';
 
 const KEY = import.meta.env.VITE_COINGECKO_API_KEY as string | undefined;
 const PRO = String(import.meta.env.VITE_COINGECKO_PRO) === 'true';
-const BASE = PRO ? 'https://pro-api.coingecko.com/api/v3' : 'https://api.coingecko.com/api/v3';
+const BASE = ENDPOINTS.coingecko;
 
 function cgHeaders(): HeadersInit {
   if (!KEY) return { accept: 'application/json' };
@@ -89,7 +90,7 @@ export function subscribeCoinbaseTicker(
   let timer: ReturnType<typeof setTimeout> | undefined;
 
   const connect = () => {
-    ws = new WebSocket('wss://ws-feed.exchange.coinbase.com');
+    ws = new WebSocket(ENDPOINTS.coinbaseWs);
     ws.onopen = () => {
       retry = 0;
       ws?.send(JSON.stringify({ type: 'subscribe', product_ids: products, channels: ['ticker'] }));

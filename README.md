@@ -8,18 +8,24 @@ A responsive Web3 wallet web app built from the **chain-wallet** Figma file (Hom
 
 ## Quick start
 
+Requires Node 18+.
+
 ```bash
 npm install
-cp .env.example .env      # optional — everything has sensible defaults
+cp .env.example .env      # leave VITE_SUPABASE_* empty for the browser-only demo
 npm run dev               # http://localhost:5173
+npm run typecheck         # TypeScript, strict
+npm run lint              # ESLint (typescript-eslint + react-hooks)
 npm run build             # type-check + production build to dist/
 ```
 
-Demo flow:
+To run against Supabase instead, follow **Backend setup** below, then fill in `VITE_SUPABASE_URL` and `VITE_SUPABASE_PUBLISHABLE_KEY`.
+
+Demo flow (browser-only mode):
 
 1. **Sign in** → "Continue as Ezekiel" (demo user, starts **unverified** with $23,000 cash + some crypto).
    Or try **Create an account** from the sign-in screen, or open `/register?ref=EZEKIEL10` to sign up as Ezekiel's friend. Approving Amaka's pending verification in Admin pays Ezekiel the $5 referral reward.
-2. Type **/admin** into the address bar (e.g. `http://localhost:5190/admin`) and unlock with the passcode from `VITE_ADMIN_PASSCODE` (default `admin`).
+2. Type **/admin** into the address bar (e.g. `http://localhost:5173/admin`) and unlock with the passcode from `VITE_ADMIN_PASSCODE` (default `admin`).
    There is deliberately no link to it in the user app. This only hides it: real protection needs server-side admin accounts (see *Going to production*).
    Tip: keep the admin console in a second tab — approvals show up in the user tab instantly.
 3. Try: activate the card → verify identity → admin approves → withdraw → admin approves/rejects; deposit crypto → admin confirms & credits; invest and withdraw from Earn; swap; change the Earn season rate or card promo in Admin → Settings.
@@ -54,7 +60,13 @@ With `VITE_SUPABASE_URL` and `VITE_SUPABASE_PUBLISHABLE_KEY` set, the app uses t
 - **Live updates:** Realtime pushes changes, so an admin approval shows up in the user's app straight away.
 - **Admin console:** needs both an account flagged as admin **and** the admin passcode. The passcode is stored only as a bcrypt hash in the database (never in the app or this repo); five wrong tries lock it for 15 minutes, and every unlock is in the audit log. Sessions last 12 hours.
 
-One-time setup in the Supabase dashboard / SQL editor:
+### Backend setup
+
+1. Create a Supabase project.
+2. Apply the migrations in [`supabase/migrations`](supabase/migrations) **in filename order**, either with the Supabase CLI (`supabase link --project-ref <ref>` then `supabase db push`) or by pasting each file into the SQL editor. They create the schema, row-level security, every database function, and the coin and settings rows; there is no other seed data (accounts come from sign-ups).
+3. Deploy the Edge Function: `supabase functions deploy trade --no-verify-jwt` (it checks the caller's token itself). It uses the `SUPABASE_URL`, `SUPABASE_ANON_KEY` and `SUPABASE_SERVICE_ROLE_KEY` secrets Supabase provides to every function; the service key never reaches the browser.
+4. In Authentication → Sign In / Providers → Email, set the minimum password length to 8 (the app asks for 8).
+5. Sign up in the app, then make that account an admin and set the admin passcode:
 
 ```sql
 -- Make your account an admin (after signing up in the app):
@@ -70,47 +82,52 @@ on conflict (id) do update set passcode_hash = excluded.passcode_hash;
 
 ## API keys & environment
 
-All variables are optional (see `.env.example`).
+Every `VITE_` variable is compiled into the JavaScript bundle and is visible to anyone who opens the site, so only put public values here. Never put a Supabase service key, private key or seed phrase in `.env`. `.env` is git-ignored; `.env.example` is the template.
 
-| Variable | Purpose |
-| --- | --- |
-| `VITE_COINGECKO_API_KEY` | CoinGecko key. Free "Demo" keys raise the public rate limit — **recommended**, because the keyless tier returns HTTP 429 (shown by browsers as a CORS error) if you reload a lot. The app caches prices for 60s and backs off on failures. |
-| `VITE_COINGECKO_PRO` | `true` if the key is a paid Pro key. |
-| `VITE_FINNHUB_API_KEY` | Free [Finnhub](https://finnhub.io) key for **live stock prices** (and Finnhub logos) on Home → Assets → Stocks, refreshed every 60s. Without it, stocks show fixed reference prices, labelled as such. Company logos load without a key from Financial Modeling Prep's public image endpoint. |
-| `VITE_ENABLE_COINBASE_WS` | `false` to disable the Coinbase live-tick WebSocket. |
-| `VITE_HOT_WALLET_BTC` / `_EVM` / `_SOL` | Starting deposit addresses (EVM is used for ETH, BNB, USDT and USDC). These are the only addresses users are shown; they can't be changed from the app (Admin → Settings only monitors them). Change them here and redeploy. **These are demo placeholders: replace them before accepting real funds.** |
-| `VITE_SUPABASE_URL` / `VITE_SUPABASE_PUBLISHABLE_KEY` | Supabase project. Set both to use the backend; leave empty for the browser demo. |
-| `VITE_ADMIN_PASSCODE` | Demo mode only: gate for `/admin`. Ignored with Supabase (the passcode is checked on the server). |
+| Variable | Required | Purpose |
+| --- | --- | --- |
+| `VITE_SUPABASE_URL` / `VITE_SUPABASE_PUBLISHABLE_KEY` | For the backend | Supabase project URL and publishable key (meant to be public; RLS and the database functions protect the data). Leave both empty for the browser demo. |
+| `VITE_HOT_WALLET_BTC` / `_EVM` / `_SOL` | For real deposits | Deposit addresses users are shown (EVM is used for ETH, BNB, USDT and USDC). They can't be changed from the app (Admin only monitors them). Change them here and redeploy. The values in `.env.example` are placeholders: replace them before accepting real funds. |
+| `VITE_COINGECKO_API_KEY` | No | CoinGecko key. Free "Demo" keys raise the public rate limit — **recommended**, because the keyless tier returns HTTP 429 (shown by browsers as a CORS error) if you reload a lot. The app caches prices for 60s and backs off on failures. |
+| `VITE_COINGECKO_PRO` | No | `true` if the key is a paid Pro key. |
+| `VITE_FINNHUB_API_KEY` | No | Free [Finnhub](https://finnhub.io) key for **live stock prices** (and Finnhub logos) on Home → Assets → Stocks, refreshed every 60s. Without it, stocks show fixed reference prices, labelled as such. Company logos load without a key from Financial Modeling Prep's public image endpoint. |
+| `VITE_ENABLE_COINBASE_WS` | No | `false` to disable the Coinbase live-tick WebSocket. |
+| `VITE_ADMIN_PASSCODE` | No | Demo mode only: gate for `/admin`. Ignored with Supabase (the passcode is checked on the server). |
 
 ## Folder structure
 
 ```
 src/
-  components/        Reusable UI (from the Figma component set + primitives)
-    admin/           Admin queues, users table, settings, overview
-    BalanceCard.tsx  "Wallet / Layered balance"
-    ActionTiles.tsx  "Actions / Money movement"
-    AssetRow.tsx     "Asset / Holding row"
-    VirtualCard.tsx  "Card / Virtual payment"
-    SettingRow.tsx   "List / Account setting"
-    BottomNav.tsx    "Navigation / Pill"  (+ Sidebar.tsx for desktop)
-    Modal, Button, Field, Toast, Spinner, StatusBadge, CoinIcon, …
-    Send/Receive/Swap modals, VerifyPrompt, NotificationsModal
-  pages/             Home, Wallet, Card, Profile, Earn, AddBalance, Withdraw,
-                     Verify, Markets, Activity, Admin, SignIn, NotFound
+  main.tsx              Entry: error boundary, router, toast/price/stock providers
+  App.tsx               Routes (every page is lazy-loaded) and the 404 fallback
+  components/           Reusable UI (from the Figma component set + primitives)
+    admin/              Admin queues, users, notifications, settings, deposit-address monitor
+    ErrorBoundary.tsx   Fallback screen if a page crashes or a new version was deployed
+    BalanceCard, ActionTiles, AssetRow, VirtualCard, SettingRow, BottomNav, Sidebar,
+    Modal, Button, Field, Spinner, StatusBadge, CoinIcon, EmptyState,
+    Send/Receive/Swap modals, VerifyPrompt, NotificationsModal, …
+  pages/                Home, Wallet, Card, Profile, Earn, AddBalance, Withdraw, Verify,
+                        Markets, Coin, Activity, Refer, Admin, SignIn, Register, NotFound
+  hooks/                useAppState, useAction (loading + toasts), usePrices, useStocks,
+                        useToast, useMoney, usePortfolio, useTheme, useNow
   lib/
-    actions.ts       All state mutations (the "service layer") — swap for API calls
-    store.ts         Persisted store + cross-tab sync
-    seed.ts          Demo users, requests and settings
-    prices.ts        CoinGecko REST + Coinbase WebSocket clients
-    coins.ts         Supported assets, networks, fallback prices
-    earn.ts          Interest accrual maths
-    hotWallet.ts     Deposit addresses, address validation, payout simulation
-    web3.ts          EIP-1193 wallet helpers
-    format.ts        Money / crypto / date formatting
-  hooks/             useAppState, usePrices, useToast, useAction, useMoney, usePortfolio, useNow
-  types/             Domain types
-  assets/            Icons and portrait exported from Figma
+    config.ts           Fixed limits and third-party endpoints (single source in the app)
+    actions.ts          Every user/admin action; routes to remote.ts in backend mode
+    remote.ts           Supabase calls, auth, Realtime refresh
+    supabase.ts         Supabase client; REMOTE is true when the env vars are set
+    store.ts            In-memory store (persisted to localStorage only in demo mode)
+    seed.ts             Demo users, requests and settings (demo mode only)
+    prices.ts / stocks.ts  CoinGecko + Coinbase WebSocket / Finnhub clients
+    coins.ts            Supported assets, networks, fallback prices
+    earn.ts             Interest accrual maths
+    hotWallet.ts        Deposit addresses, address checks, demo payout simulation
+    web3.ts             EIP-1193 wallet helpers
+    format.ts           Money / crypto / date formatting, amount parsing, email check
+  types/                Domain types
+  assets/               Icons and portrait exported from Figma
+supabase/
+  migrations/           Schema, RLS and database functions, applied in filename order
+  functions/trade/      Edge Function that prices buys, sells and swaps on the server
 ```
 
 ## Going to production
@@ -122,3 +139,15 @@ The Supabase backend handles accounts, balances, approvals and admin access on t
 - **Card payments:** plug a PCI-compliant hosted checkout (Stripe, Paystack, Flutterwave) into the Bank card step; confirm via webhook before admins approve.
 - **KYC:** upload documents to a provider (Smile ID, Sumsub, Persona) — the demo stores only file names.
 - **Card issuing:** connect a card-issuing partner for the virtual card; the activation fee and promo logic are already in place.
+
+## Known limitations
+
+- **Card deposits are simulated.** "Bank card" creates a pending deposit with a checkout reference; no money moves until a real processor is connected (see above).
+- **Identity verification stores file names only.** Documents aren't uploaded anywhere yet.
+- **The two-factor toggle in Profile is a saved preference only.** Sign-in does not ask for a second factor. Wire it to Supabase MFA (TOTP) or remove the toggle before launch.
+- **No "Forgot password" flow**, and no transactional email until custom SMTP is set up.
+- **Leaked-password protection** (HaveIBeenPwned check) needs Supabase's Pro plan.
+- **Stocks** show reference prices without `VITE_FINNHUB_API_KEY`.
+- **USD values on crypto deposits and withdrawals are sent by the app** and are informational (they feed the minimum-withdrawal check and the admin's view). Credits and holds always use the coin amount. Admins should check the value when approving.
+- **External destination addresses** are checked for a plausible format in the app, but the server only checks they're present. Admins review every external send before payout.
+- **`npm audit`** reports advisories in `react-router` 6.x that are fixed only in 7.x. They concern redirects built from untrusted paths and SSR, which this app doesn't use, but plan the upgrade.

@@ -1,7 +1,9 @@
-import { useEffect } from 'react';
+import { useEffect, useRef } from 'react';
 import { Navigate, Outlet, useLocation } from 'react-router-dom';
 import { CARD_SETTLEMENT_MS, finalizeCardActivation } from '../lib/actions';
+import { userActionJustRan } from '../hooks/useAction';
 import { useAppState, useCurrentUser } from '../hooks/useAppState';
+import { useToast } from '../hooks/useToast';
 import { PageLoader } from './Spinner';
 import { BottomNav } from './BottomNav';
 import { Sidebar } from './Sidebar';
@@ -10,8 +12,35 @@ import { Icon } from './Icon';
 /** Authenticated user shell: sidebar on desktop, pill navigation on phones/tablets. */
 export function AppLayout() {
   const user = useCurrentUser();
-  const booting = useAppState().session.booting;
+  const { session, notifications } = useAppState();
+  const booting = session.booting;
   const location = useLocation();
+  const toast = useToast();
+
+  // Toast notifications that arrive while the app is open (a deposit approved, a withdrawal
+  // rejected, a transfer received). Ones already there on load, or caused by the user's own
+  // action (which already showed its own toast), only go to the bell.
+  const seen = useRef<Set<string> | null>(null);
+  useEffect(() => {
+    if (!user) {
+      seen.current = null;
+      return;
+    }
+    const mine = notifications.filter((n) => n.userId === user.id);
+    if (!seen.current) {
+      seen.current = new Set(mine.map((n) => n.id));
+      return;
+    }
+    const fresh = mine.filter((n) => !seen.current!.has(n.id));
+    fresh.forEach((n) => seen.current!.add(n.id));
+    if (userActionJustRan()) return;
+    for (const n of fresh.filter((x) => !x.read).slice(0, 3)) {
+      const text = `${n.title}. ${n.body}`;
+      if (n.tone === 'success') toast.success(text);
+      else if (n.tone === 'error' || n.tone === 'warning') toast.error(text);
+      else toast.info(text);
+    }
+  }, [notifications, user, toast]);
 
   // Simulated payment-processor confirmation for card activation (survives reloads).
   const pendingSince = user?.card.status === 'pending' ? user.card.pendingSince ?? 0 : null;

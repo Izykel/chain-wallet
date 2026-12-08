@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { lookupRecipient, requestWithdrawal, transferToUser } from '../lib/actions';
 import type { RecipientPreview } from '../lib/remote';
 import { SUPPORTED_COINS, coinMeta } from '../lib/coins';
-import { formatCrypto, parseAmount } from '../lib/format';
+import { EMAIL_RE, formatCrypto, parseAmount } from '../lib/format';
 import { isPlausibleAddress } from '../lib/hotWallet';
 import { useAction } from '../hooks/useAction';
 import { useAppState } from '../hooks/useAppState';
@@ -17,7 +17,6 @@ import { Modal } from './Modal';
 import { VerifyPrompt } from './VerifyPrompt';
 
 type Mode = 'email' | 'address';
-const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
 
 /**
  * Send money two ways:

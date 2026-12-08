@@ -9,7 +9,8 @@ import { PageHeader } from '../components/PageHeader';
 import { Spinner } from '../components/Spinner';
 import { VirtualCard } from '../components/VirtualCard';
 import { cardFee, payCardActivation, setCardFrozen, updateCardSettings } from '../lib/actions';
-import { parseAmount } from '../lib/format';
+import { LIMITS } from '../lib/config';
+import { parseAmount, usdLabel } from '../lib/format';
 import { useAction } from '../hooks/useAction';
 import { useAppState, useUser } from '../hooks/useAppState';
 import { useMoney } from '../hooks/useMoney';
@@ -212,7 +213,7 @@ export default function Card() {
       >
         {!active && <p className="t-caption muted mb-12">Settings become editable once the card is active.</p>}
         <div className="stack-16">
-          <TextField label="Daily spending limit (USD)" inputMode="numeric" value={limitStr} onChange={(e) => setLimitStr(e.target.value)} disabled={!active} hint="Between $50 and $50,000" />
+          <TextField label="Daily spending limit (USD)" inputMode="numeric" value={limitStr} onChange={(e) => setLimitStr(e.target.value)} disabled={!active} hint={`Between ${usdLabel(LIMITS.spendLimitMinUsd)} and ${usdLabel(LIMITS.spendLimitMaxUsd)}`} />
           <Toggle label="Online payments" description="Allow e-commerce and in-app purchases" checked={online} onChange={setOnline} disabled={!active} />
         </div>
       </Modal>

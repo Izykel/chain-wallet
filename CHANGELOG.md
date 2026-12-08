@@ -1,0 +1,34 @@
+# Changelog
+
+## 2026-12-08: production-readiness pass
+
+No new features and no design changes. Fixes, cleanup, verification and docs.
+
+### Fixed
+- **Server rejected nothing for `NaN` amounts.** Postgres sorts `NaN` above every number, so a deposit request for `NaN` passed the "greater than zero" check, and approving it would have set the user's balance to `NaN`. A `NaN` USD value on a crypto send also skipped the minimum-withdrawal check. Every money function now rejects `NaN` and infinite values (migration `…07_validate_amounts`).
+- **Suspended accounts could still change card settings.** `update_card_settings` now refuses them like every other action.
+- **Send by email** now accepts an address with spaces around it on the server too (the app already trimmed it).
+- **Card deposits over $10,000** were blocked in the app but not on the server; the server now enforces the same maximum (migration `…08_cleanup`).
+- **Contrast:** light-theme secondary text on tinted controls was 4.39:1; nudged `--muted` from `#637086` to `#5f6c82` (4.66:1) to meet WCAG AA.
+- **Connected-wallet deposits:** if the on-chain transfer succeeds but recording it fails, the error now shows the transaction hash so the user can contact support. Previously the hash was lost.
+
+### Added (error handling and tooling)
+- Global **error boundary** with a reload / back-to-home screen, and a specific message when a deploy replaced the code a tab was running.
+- **Toasts for resolved requests:** when an admin approves or rejects something (or money arrives) while the user has the app open, a toast appears as well as the bell notification. The user's own actions don't toast twice.
+- **ESLint** (`npm run lint`) with typescript-eslint and react-hooks rules, plus `npm run typecheck`.
+- Two indexes on foreign keys flagged by the Supabase performance advisor (migration `…09_fk_indexes`).
+
+### Changed / cleaned up
+- Fixed limits (card deposit min/max and processing fee, card spending limit range) and third-party endpoints now live in `src/lib/config.ts` instead of being repeated across pages. Admin-editable values (fees, interest, bonuses) stay in the `settings` table.
+- One shared email check and one short-dollar formatter in `src/lib/format.ts` instead of three copies.
+- Removed `updateDepositAddresses` (no screen called it) and its database function `log_deposit_address_attempt`. Deposit addresses still come only from `.env`.
+- Revoked the unused `TRIGGER`/`REFERENCES` table privileges from the API roles; they keep read-only access.
+- Removed a stale `eslint-disable` comment.
+
+### Verified (no change needed)
+- Build, type-check (strict, no unused locals/params) and lint all pass.
+- Row-level security is on for every table; policies are read-only (own rows, or everything for an unlocked admin). No table accepts writes from the API.
+- Every admin function refuses callers who aren't both admin-flagged and unlocked with the passcode. The server-only trade function can't be called by users.
+- Money flows tested against the live database as a normal user and as the admin, inside transactions that were rolled back: sign-up bonus, KYC submit/approve, send by email and by address, card/crypto/wallet deposits with approve/reject, bank and crypto withdrawals (hold, payout, refund on reject), stake / partial and full unstake, card activation fee, suspension, manual credit, admin lock.
+- No secrets in git history or in the built bundle; `.env` is ignored.
+- Pages render without layout overflow at 378, 768 and 1280px wide; all controls have accessible names; empty states exist for activity, assets, stakes, withdrawals and admin queues; routes are lazy-loaded.
