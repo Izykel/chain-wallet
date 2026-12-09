@@ -11,6 +11,8 @@
 - Sign-in: "Remember me" (session kept after closing the browser, or only for the tab) and "Forgotten password?" (sends the user to support).
 
 ### Changed
+- **Verification only for large amounts.** Sending or withdrawing more than $4,999 in one go needs a verified identity; smaller sends and withdrawals no longer do. Unverified users see the form, and the "Verify your identity" prompt appears once the amount goes over $4,999. Enforced on the server too (migration `…11_kyc_threshold`, `private.kyc_threshold_usd()`).
+- **Display currency:** USD (default), GBP or EUR. Naira was removed; anyone who had it is shown USD.
 - Add Balance: Bank card moved to the bottom and disabled with "Actively being developed".
 
 ## 2026-12-08: production-readiness pass

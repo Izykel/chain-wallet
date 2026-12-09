@@ -23,7 +23,7 @@ import type {
   Withdrawal,
 } from '../types';
 import { coinMeta } from './coins';
-import { LIMITS } from './config';
+import { LIMITS, needsVerification } from './config';
 import { positionValue } from './earn';
 import { EMAIL_RE, roundCoin, roundUsd, sleep, uid, usdLabel } from './format';
 import { simulatePayout } from './hotWallet';
@@ -363,10 +363,10 @@ export async function requestWithdrawal(userId: string, input: WithdrawalInput):
   await sleep(NETWORK_DELAY + 300);
   const { user, error } = activeUser(userId);
   if (!user) return { ok: false, error: error! };
-  if (user.kyc !== 'verified') return { ok: false, error: 'Verify your identity before withdrawing.' };
   if (!(input.amount > 0)) return { ok: false, error: 'Enter an amount greater than zero.' };
   const { minWithdrawalUsd } = getState().settings;
   if (input.usdValue < minWithdrawalUsd) return { ok: false, error: `Minimum withdrawal is $${minWithdrawalUsd}.` };
+  if (needsVerification(user.kyc, input.usdValue)) return { ok: false, error: 'Verify your identity to withdraw more than $4,999.' };
   if (input.amount > balanceOf(user, input.asset) + 1e-9) return { ok: false, error: 'Insufficient balance.' };
   if (!input.destination.trim()) return { ok: false, error: 'Add a destination.' };
   const w: Withdrawal = { id: uid('w_'), userId, status: 'pending', createdAt: Date.now(), ...input, destination: input.destination.trim() };
@@ -405,15 +405,13 @@ export interface TransferInput {
 
 /**
  * Instant in-app transfer to another Chain Wallet user, found by email. It never leaves the
- * platform, so no admin approval is needed. The sender must be verified, which stops sign-up
- * bonuses being farmed by moving them out of throwaway accounts.
+ * platform, so no admin approval is needed. Sending more than $4,999 needs a verified identity.
  */
 export async function transferToUser(senderId: string, input: TransferInput): Promise<Result<{ id: string }>> {
   if (REMOTE) return R.call<{ id: string }>('transfer_to_user', { p_email: input.email, p_asset: input.asset, p_amount: input.amount, p_usd_value: input.usdValue, p_note: input.note ?? null });
   await sleep(NETWORK_DELAY);
   const { user: sender, error } = activeUser(senderId);
   if (!sender) return fail(error!);
-  if (sender.kyc !== 'verified') return fail('Verify your identity before sending money.');
   const email = input.email.trim().toLowerCase();
   if (!EMAIL_RE.test(email)) return fail('Enter the recipient’s email address.');
   const recipient = userByEmail(email);
@@ -426,6 +424,7 @@ export async function transferToUser(senderId: string, input: TransferInput): Pr
   if (amount > balanceOf(sender, input.asset) + 1e-9) return fail(`Insufficient ${assetLabel(input.asset)} balance.`);
   const note = input.note?.trim().slice(0, 80) || undefined;
   const usd = input.asset === 'usd' ? amount : roundUsd(Math.max(0, input.usdValue));
+  if (needsVerification(sender.kyc, usd)) return fail('Verify your identity to send more than $4,999.');
   const what = input.asset === 'usd' ? usdLabel(amount) : `${amount} ${assetLabel(input.asset)}`;
   const receipt: Transfer = {
     id: uid('tr_'),

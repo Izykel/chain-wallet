@@ -1,6 +1,6 @@
 import type { Currency } from '../types';
 
-const LOCALE: Record<Currency, string> = { USD: 'en-US', EUR: 'de-DE', GBP: 'en-GB', NGN: 'en-NG' };
+const LOCALE: Record<Currency, string> = { USD: 'en-US', GBP: 'en-GB', EUR: 'de-DE' };
 
 /** Format a USD amount in the user's display currency. */
 export function formatMoney(usd: number, currency: Currency = 'USD', fx = 1, opts: { compact?: boolean } = {}): string {

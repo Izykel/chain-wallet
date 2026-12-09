@@ -9,6 +9,7 @@ import { requestWithdrawal } from '../lib/actions';
 import { SUPPORTED_COINS, coinMeta } from '../lib/coins';
 import { formatCrypto, parseAmount, shortAddress, timeAgo } from '../lib/format';
 import { isPlausibleAddress } from '../lib/hotWallet';
+import { needsVerification } from '../lib/config';
 import { useAction } from '../hooks/useAction';
 import { useAppState, useUser } from '../hooks/useAppState';
 import { useMoney } from '../hooks/useMoney';
@@ -32,12 +33,13 @@ export default function Withdraw() {
   const [confirm, setConfirm] = useState(false);
 
   const mine = withdrawals.filter((w) => w.userId === user.id).slice(0, 6);
-  const verified = user.kyc === 'verified';
   const asset = kind === 'bank' ? 'usd' : coin;
   const meta = coinMeta(coin);
   const balance = kind === 'bank' ? user.usd : user.holdings[coin] ?? 0;
   const amount = parseAmount(amountStr);
   const usd = kind === 'bank' ? amount || 0 : (amount || 0) * (prices[coin] ?? 0);
+  // Only withdrawals worth more than $4,999 need a verified identity.
+  const mustVerify = needsVerification(user.kyc, usd);
 
   const errors = useMemo(() => {
     const e: Record<string, string | undefined> = {};
@@ -58,7 +60,7 @@ export default function Withdraw() {
 
   const review = () => {
     setTouched(true);
-    if (!hasErrors) setConfirm(true);
+    if (!hasErrors && !mustVerify) setConfirm(true);
   };
 
   const submit = async () => {
@@ -76,9 +78,7 @@ export default function Withdraw() {
       <PageHeader title="Withdraw" subtitle="Move money out to your bank or an external wallet." back />
       <div className="grid-2">
         <section className="panel">
-          {!verified ? (
-            <VerifyPrompt kyc={user.kyc} />
-          ) : user.status === 'suspended' ? (
+          {user.status === 'suspended' ? (
             <p className="t-body muted">Withdrawals are disabled while your account is suspended.</p>
           ) : confirm ? (
             <div className="stack-16">
@@ -159,6 +159,7 @@ export default function Withdraw() {
                   </button>
                 }
               />
+              {mustVerify && <VerifyPrompt kyc={user.kyc} action="withdraw more than $4,999" />}
               {kind === 'bank' ? (
                 <>
                   <TextField label="Bank name" value={bank.bankName} onChange={(e) => setBank({ ...bank, bankName: e.target.value })} error={touched ? errors.bankName : undefined} autoComplete="off" />
@@ -168,7 +169,7 @@ export default function Withdraw() {
               ) : (
                 <TextField label="Destination address" value={address} onChange={(e) => setAddress(e.target.value)} spellCheck={false} autoComplete="off" hint={`Network: ${meta?.network}`} error={touched ? errors.address : undefined} />
               )}
-              <Button type="submit" block size="lg" disabled={kind === 'crypto' && !owned.length}>
+              <Button type="submit" block size="lg" disabled={(kind === 'crypto' && !owned.length) || mustVerify}>
                 Review withdrawal
               </Button>
             </form>

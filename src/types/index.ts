@@ -1,7 +1,7 @@
 // Domain types for Chain Wallet. Every monetary `usd` value is stored in US dollars;
 // crypto `amount` values are stored in coin units.
 
-export type Currency = 'USD' | 'EUR' | 'GBP' | 'NGN';
+export type Currency = 'USD' | 'GBP' | 'EUR';
 
 export type KycStatus = 'unverified' | 'pending' | 'verified' | 'rejected';
 export type AccountStatus = 'active' | 'suspended';

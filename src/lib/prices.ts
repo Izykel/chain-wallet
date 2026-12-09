@@ -61,7 +61,7 @@ export function fetchSupportedMarkets(signal?: AbortSignal) {
   return fetchMarkets({ ids: SUPPORTED_COINS.map((c) => c.id), perPage: SUPPORTED_COINS.length, signal });
 }
 
-export const FALLBACK_FX: Record<Currency, number> = { USD: 1, EUR: 0.92, GBP: 0.79, NGN: 1550 };
+export const FALLBACK_FX: Record<Currency, number> = { USD: 1, GBP: 0.79, EUR: 0.92 };
 
 /** Units of each currency per 1 USD, derived from CoinGecko's BTC-based exchange rates. */
 export async function fetchFx(signal?: AbortSignal): Promise<Record<Currency, number>> {
@@ -71,7 +71,7 @@ export async function fetchFx(signal?: AbortSignal): Promise<Record<Currency, nu
   const usd = rates.usd?.value;
   if (!usd) throw new Error('Missing USD rate');
   const pick = (k: string, fb: number) => (rates[k]?.value ? rates[k].value / usd : fb);
-  return { USD: 1, EUR: pick('eur', FALLBACK_FX.EUR), GBP: pick('gbp', FALLBACK_FX.GBP), NGN: pick('ngn', FALLBACK_FX.NGN) };
+  return { USD: 1, GBP: pick('gbp', FALLBACK_FX.GBP), EUR: pick('eur', FALLBACK_FX.EUR) };
 }
 
 /**

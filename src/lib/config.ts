@@ -14,6 +14,20 @@ export const LIMITS = {
   spendLimitMaxUsd: 50_000,
 } as const;
 
+/**
+ * Sends and withdrawals worth more than this (in USD) need a verified identity; smaller ones don't.
+ * Also enforced by private.kyc_threshold_usd() in the database.
+ */
+export const KYC_THRESHOLD_USD = 4999;
+export const needsVerification = (kyc: string, usd: number) => kyc !== 'verified' && usd > KYC_THRESHOLD_USD;
+
+/** Display currencies users can pick. USD is the default. */
+export const DISPLAY_CURRENCIES = [
+  { code: 'USD', name: 'US Dollar' },
+  { code: 'GBP', name: 'British Pound' },
+  { code: 'EUR', name: 'Euro' },
+] as const;
+
 /** Where users go for help, including password recovery. */
 export const SUPPORT_EMAIL = 'support@chainwallet.app';
 export const supportMailto = (subject: string) => `mailto:${SUPPORT_EMAIL}?subject=${encodeURIComponent(subject)}`;
