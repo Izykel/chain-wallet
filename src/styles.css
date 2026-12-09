@@ -619,6 +619,7 @@ hr {
   background: var(--gradient);
   box-shadow: var(--shadow-card);
   color: #fff;
+  container-type: inline-size;
 }
 .balance__label {
   position: absolute;
@@ -657,7 +658,9 @@ hr {
   left: 24px;
   right: 24px;
   top: 52px;
+  /* Shrinks to fit long amounts: about 0.58em per character of the value's width (card minus 48px). */
   font-size: clamp(30px, 10vw, 40px);
+  font-size: max(20px, min(40px, 10vw, calc((100cqw - 48px) / (var(--len, 10) * 0.58))));
   line-height: 48px;
   font-weight: 700;
   letter-spacing: -1.2px;

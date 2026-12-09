@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type CSSProperties } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { SUPPORTED_COINS } from '../lib/coins';
 import { usePrices } from '../hooks/usePrices';
@@ -49,7 +49,13 @@ export function BalanceCard({ total, currency, loading }: BalanceCardProps) {
           </button>
         </div>
         {/* Tapping the amount also toggles; the eye button is the keyboard/screen-reader control. */}
-        <p className={`balance__value ${loading ? 'is-loading' : ''} ${hidden ? 'is-hidden' : ''}`} aria-live="polite" onClick={toggleHideBalance}>
+        {/* --len lets the font shrink for long amounts (e.g. $100,000,000.00) instead of cutting them off. */}
+        <p
+          className={`balance__value ${loading ? 'is-loading' : ''} ${hidden ? 'is-hidden' : ''}`}
+          style={{ '--len': hidden ? MASK.length : total.length } as CSSProperties}
+          aria-live="polite"
+          onClick={toggleHideBalance}
+        >
           {hidden ? <span aria-label="Balance hidden">{MASK}</span> : total}
         </p>
         <button className="balance__tokens" onClick={() => navigate('/markets')} aria-label={`View all ${SUPPORTED_COINS.length} supported assets`}>
