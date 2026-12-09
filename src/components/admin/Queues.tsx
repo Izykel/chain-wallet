@@ -5,7 +5,9 @@ import { explorerTxUrl } from '../../lib/config';
 import { formatCrypto, formatDate, formatMoney, parseAmount, shortAddress, timeAgo } from '../../lib/format';
 import { useAction } from '../../hooks/useAction';
 import { useAppState } from '../../hooks/useAppState';
-import type { AppState, Deposit, Result, ReviewStatus } from '../../types';
+import { kycFileUrl } from '../../lib/remote';
+import { REMOTE } from '../../lib/supabase';
+import type { AppState, Deposit, KycRequest, Result, ReviewStatus } from '../../types';
 import { Button } from '../Button';
 import { EmptyState } from '../EmptyState';
 import { Segmented, TextField } from '../Field';
@@ -58,6 +60,13 @@ export function KycQueue() {
   const r = useReview(reviewKyc);
   const list = byFilter(s.kyc, filter);
   const pendingCount = s.kyc.filter((k) => k.status === 'pending').length;
+  // Viewer for an uploaded document: a 5-minute signed link, fetched when opened.
+  const [viewing, setViewing] = useState<{ title: string; url: string; pdf: boolean } | null>(null);
+  const { run: runFile } = useAction();
+  const openFile = async (title: string, path: string) => {
+    const res = await runFile(path, () => kycFileUrl(path));
+    if (res.ok && res.data) setViewing({ title, url: res.data, pdf: path.endsWith('.pdf') });
+  };
   return (
     <section className="stack-16">
       <FilterBar filter={filter} setFilter={setFilter} count={pendingCount} />
@@ -81,7 +90,7 @@ export function KycQueue() {
                 <div><dt>Country</dt><dd>{k.country}</dd></div>
                 <div><dt>Address</dt><dd>{k.address}</dd></div>
                 <div><dt>Document</dt><dd>{k.docType.replace('_', ' ')} · {k.docNumber}</dd></div>
-                <div><dt>Files</dt><dd>{[k.docFileName, k.selfieFileName].filter(Boolean).join(', ')}</dd></div>
+                <div><dt>Files</dt><dd><KycFiles k={k} onOpen={openFile} /></dd></div>
                 {k.note && <div><dt>Note</dt><dd>{k.note}</dd></div>}
               </dl>
               {k.status === 'pending' && <ReviewActions subject="verification" busy={r.busy(k.id)} onApprove={() => r.approve(k.id)} onReject={(n) => r.reject(k.id, n)} approveLabel="Verify user" />}
@@ -89,7 +98,36 @@ export function KycQueue() {
           ))}
         </div>
       )}
+      <Modal open={!!viewing} onClose={() => setViewing(null)} title={viewing?.title ?? ''} description="This link expires in 5 minutes." size="lg">
+        {viewing &&
+          (viewing.pdf ? (
+            <a className="ink-blue t-label" href={viewing.url} target="_blank" rel="noopener noreferrer">
+              Open PDF in a new tab <Icon name="external" size={14} />
+            </a>
+          ) : (
+            <img className="kyc-image" src={viewing.url} alt={viewing.title} referrerPolicy="no-referrer" />
+          ))}
+      </Modal>
     </section>
+  );
+}
+
+function KycFiles({ k, onOpen }: { k: KycRequest; onOpen: (title: string, path: string) => void }) {
+  if (k.filesDeletedAt) return <span className="muted">Deleted {formatDate(k.filesDeletedAt)} (kept 5 days after review)</span>;
+  if (!REMOTE || (!k.docPath && !k.selfiePath)) return <span>{[k.docFileName, k.selfieFileName].filter(Boolean).join(', ') || 'None'}{REMOTE ? ' (not uploaded)' : ''}</span>;
+  return (
+    <span className="row-gap">
+      {k.docPath && (
+        <Button size="sm" variant="secondary" onClick={() => onOpen(`Document · ${k.fullName}`, k.docPath!)}>
+          View document
+        </Button>
+      )}
+      {k.selfiePath && (
+        <Button size="sm" variant="secondary" onClick={() => onOpen(`Selfie · ${k.fullName}`, k.selfiePath!)}>
+          View selfie
+        </Button>
+      )}
+    </span>
   );
 }
 

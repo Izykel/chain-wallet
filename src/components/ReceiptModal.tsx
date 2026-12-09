@@ -1,5 +1,6 @@
 import { coinMeta } from '../lib/coins';
 import { formatCrypto, formatDate, formatMoney } from '../lib/format';
+import { downloadReceiptPdf } from '../lib/receiptPdf';
 import type { Transfer } from '../types';
 import { Button } from './Button';
 import { CopyButton } from './CopyButton';
@@ -8,7 +9,7 @@ import { Modal } from './Modal';
 
 /**
  * Receipt for an in-app transfer by email. Shown straight after sending, and from Activity for both
- * the sender and the recipient. "Print or save PDF" prints only the receipt (see @media print).
+ * the sender and the recipient. "Download" saves the receipt as a PDF file.
  */
 export function ReceiptModal({ transfer, viewerId, onClose }: { transfer: Transfer | null; viewerId: string; onClose: () => void }) {
   if (!transfer) return null;
@@ -18,6 +19,31 @@ export function ReceiptModal({ transfer, viewerId, onClose }: { transfer: Transf
   const symbol = isUsd ? 'USD' : coinMeta(t.asset)?.symbol ?? t.asset.toUpperCase();
   const amount = isUsd ? formatMoney(t.amount) : formatCrypto(t.amount, symbol);
   const assetName = isUsd ? 'Cash (USD)' : `${coinMeta(t.asset)?.name ?? symbol} (${symbol})`;
+  const headline = sent ? `You sent ${t.recipientName.split(' ')[0]}` : `${t.senderName.split(' ')[0]} sent you`;
+  const footer = 'In-app transfer between Chain Wallet accounts. Keep the reference if you contact support.';
+
+  const download = () =>
+    downloadReceiptPdf(
+      {
+        title: 'Transfer receipt',
+        headline,
+        amount,
+        subline: isUsd ? undefined : `≈ ${formatMoney(t.usdValue)} at the time of sending`,
+        rows: [
+          { label: 'Status', value: 'Completed' },
+          { label: 'Reference', value: t.reference },
+          { label: 'Date', value: formatDate(t.createdAt, true) },
+          { label: 'From', value: `${t.senderName} (${t.senderEmail})` },
+          { label: 'To', value: `${t.recipientName} (${t.recipientEmail})` },
+          { label: 'Asset', value: assetName },
+          { label: 'Amount', value: amount, bold: true },
+          { label: 'Fee', value: 'Free' },
+          ...(t.note ? [{ label: 'Note', value: `“${t.note}”` }] : []),
+        ],
+        footer,
+      },
+      `chain-wallet-receipt-${t.reference}.pdf`,
+    );
 
   return (
     <Modal
@@ -27,8 +53,8 @@ export function ReceiptModal({ transfer, viewerId, onClose }: { transfer: Transf
       size="sm"
       footer={
         <div className="row-gap receipt__actions">
-          <Button variant="secondary" onClick={() => window.print()}>
-            Print or save PDF
+          <Button variant="secondary" onClick={download}>
+            <Icon name="download" size={16} /> Download
           </Button>
           <Button onClick={onClose}>Done</Button>
         </div>
@@ -39,7 +65,7 @@ export function ReceiptModal({ transfer, viewerId, onClose }: { transfer: Transf
           <span className="receipt__mark" aria-hidden="true">
             <Icon name="check" size={24} />
           </span>
-          <p className="t-caption muted">{sent ? `You sent ${t.recipientName.split(' ')[0]}` : `${t.senderName.split(' ')[0]} sent you`}</p>
+          <p className="t-caption muted">{headline}</p>
           <p className="receipt__amount">{amount}</p>
           {!isUsd && <p className="t-caption muted">≈ {formatMoney(t.usdValue)} at the time of sending</p>}
         </div>
@@ -94,7 +120,7 @@ export function ReceiptModal({ transfer, viewerId, onClose }: { transfer: Transf
             </div>
           )}
         </dl>
-        <p className="t-caption muted center">In-app transfer between Chain Wallet accounts. Keep the reference if you contact support.</p>
+        <p className="t-caption muted center">{footer}</p>
       </div>
     </Modal>
   );

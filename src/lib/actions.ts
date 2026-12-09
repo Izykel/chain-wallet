@@ -294,17 +294,41 @@ export interface KycInput {
   docNumber: string;
   docFileName: string;
   selfieFileName?: string;
+  /** The files themselves; uploaded to private storage when using the backend. */
+  docFile?: File;
+  selfieFile?: File;
 }
 
 export async function submitKyc(userId: string, input: KycInput): Promise<Result> {
-  if (REMOTE)
-    return R.call('submit_kyc', { p_full_name: input.fullName, p_dob: input.dob, p_country: input.country, p_address: input.address, p_doc_type: input.docType, p_doc_number: input.docNumber, p_doc_file_name: input.docFileName, p_selfie_file_name: input.selfieFileName ?? null });
+  if (REMOTE) {
+    if (!input.docFile) return fail('Upload a photo of your document.');
+    if (!input.selfieFile) return fail('Upload a selfie holding your document.');
+    const doc = await R.uploadKycFile(input.docFile, 'doc');
+    if (!doc.ok) return fail(doc.error);
+    const selfie = await R.uploadKycFile(input.selfieFile, 'selfie');
+    if (!selfie.ok) return fail(selfie.error);
+    return R.call('submit_kyc', {
+      p_full_name: input.fullName,
+      p_dob: input.dob,
+      p_country: input.country,
+      p_address: input.address,
+      p_doc_type: input.docType,
+      p_doc_number: input.docNumber,
+      p_doc_file_name: input.docFileName,
+      p_selfie_file_name: input.selfieFileName ?? null,
+      p_doc_path: doc.data,
+      p_selfie_path: selfie.data,
+    });
+  }
   await sleep(900);
   const { user, error } = activeUser(userId);
   if (!user) return fail(error!);
   if (user.kyc === 'verified') return fail('Your identity is already verified.');
   if (user.kyc === 'pending') return fail('Your verification is already under review.');
-  const req: KycRequest = { id: uid('k_'), userId, ...input, status: 'pending', createdAt: Date.now() };
+  const { docFile, selfieFile, ...fields } = input;
+  void docFile;
+  void selfieFile;
+  const req: KycRequest = { id: uid('k_'), userId, ...fields, status: 'pending', createdAt: Date.now() };
   setState((s) => ({
     ...patchUser(s, userId, (u) => ({ ...u, kyc: 'pending' })),
     kyc: [req, ...s.kyc],

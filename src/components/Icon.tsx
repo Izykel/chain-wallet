@@ -160,6 +160,7 @@ const EXTRA: Record<string, JSX.Element> = {
     </>
   ),
   upload: <path d="M12 16V4M7 9l5-5 5 5M4 16v3a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-3" />,
+  download: <path d="M12 4v12M7 11l5 5 5-5M4 16v3a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-3" />,
   // Wallet transfer row, following the convention most crypto wallets share: a diagonal arrow
   // leaving (send) or arriving (receive), so they read differently from Home's deposit/withdraw.
   send: <path d="M6 18L18 6M8 6h10v10" />,

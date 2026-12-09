@@ -13,6 +13,7 @@ import { REMOTE } from '../lib/supabase';
 
 const COUNTRIES = ['Nigeria', 'Ghana', 'Kenya', 'South Africa', 'United Kingdom', 'United States', 'Canada', 'Germany', 'France', 'Other'];
 const MAX_FILE = 8 * 1024 * 1024;
+const FILE_TYPES = ['image/jpeg', 'image/png', 'image/webp', 'image/heic', 'image/heif', 'application/pdf'];
 
 export default function Verify() {
   const user = useUser();
@@ -30,9 +31,9 @@ export default function Verify() {
     const f = e.target.files?.[0];
     if (!f) return;
     if (f.size > MAX_FILE) return setFileError('Files must be under 8 MB.');
-    if (!/^image\/|application\/pdf/.test(f.type)) return setFileError('Upload a photo (JPG/PNG) or PDF.');
+    if (!FILE_TYPES.includes(f.type)) return setFileError('Upload a photo (JPG, PNG, WebP, HEIC) or PDF.');
     setFileError(undefined);
-    setForm((s) => ({ ...s, [k]: f.name }));
+    setForm((s) => ({ ...s, [k]: f.name, [k === 'docFileName' ? 'docFile' : 'selfieFile']: f }));
   };
 
   const age = form.dob ? (Date.now() - new Date(form.dob).getTime()) / (365.25 * 86_400_000) : 0;
@@ -70,7 +71,7 @@ export default function Verify() {
             <Icon name={verified ? 'check' : 'clock'} size={32} />
           </span>
           <h2 className="t-section">{verified ? 'You’re verified' : 'Verification under review'}</h2>
-          <p className="t-body muted">{verified ? 'Withdrawals and external sends are unlocked.' : 'Our team is reviewing your documents. We’ll notify you as soon as it’s done, usually within 24 hours.'}</p>
+          <p className="t-body muted">{verified ? 'You can send and withdraw any amount.' : 'Our team is reviewing your documents. We’ll notify you as soon as it’s done, usually within 24 hours.'}</p>
           {latest && (
             <div>
               <StatusBadge status={latest.status} />
@@ -84,7 +85,7 @@ export default function Verify() {
 
   return (
     <div>
-      <PageHeader title="Verify your identity" subtitle="Required before you can withdraw. Takes about 2 minutes." back />
+      <PageHeader title="Verify your identity" subtitle="Needed to send or withdraw more than $4,999. Takes about 2 minutes." back />
       {user.kyc === 'rejected' && latest?.note && (
         <div className="callout callout--negative mb-20">
           <Icon name="alert" size={20} />
@@ -122,7 +123,11 @@ export default function Verify() {
             <FileInput label="Photo of document" fileName={form.docFileName} onChange={onFile('docFileName')} error={touched ? e2.docFileName : undefined} />
             <FileInput label="Selfie holding your document" fileName={form.selfieFileName} onChange={onFile('selfieFileName')} error={touched ? e2.selfieFileName : undefined} />
             {fileError && <p className="field__error">{fileError}</p>}
-            {!REMOTE && <p className="t-caption muted">Demo mode: only file names are stored. In production, documents upload to your KYC provider (e.g. Smile ID, Sumsub, Persona).</p>}
+            <p className="t-caption muted">
+              {REMOTE
+                ? 'Your files are stored privately and only our verification team can open them. They’re deleted 5 days after your verification is reviewed.'
+                : 'Demo mode: only file names are stored.'}
+            </p>
             <div className="row-gap">
               <Button variant="secondary" onClick={() => setStep(1)}>
                 Back
@@ -143,10 +148,10 @@ function FileInput({ label, fileName, onChange, error }: { label: string; fileNa
     <div className={`field ${error ? 'field--error' : ''}`}>
       <span className="field__label">{label}</span>
       <label className={`upload ${fileName ? 'upload--done' : ''}`}>
-        <input type="file" accept="image/*,application/pdf" onChange={onChange} className="sr-only" />
+        <input type="file" accept={FILE_TYPES.join(',')} onChange={onChange} className="sr-only" />
         <Icon name={fileName ? 'check' : 'upload'} size={22} />
         <span className="t-label">{fileName || 'Choose file'}</span>
-        <span className="t-caption muted">JPG, PNG or PDF · max 8 MB</span>
+        <span className="t-caption muted">JPG, PNG, HEIC or PDF · max 8 MB</span>
       </label>
       {error && <p className="field__error">{error}</p>}
     </div>

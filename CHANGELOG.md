@@ -3,9 +3,11 @@
 ## Unreleased
 
 ### Added
+- **Verification documents are uploaded and viewable by the admin.** The ID photo and selfie now upload to a private storage bucket (`kyc-documents`, one folder per user, max 8 MB, JPG/PNG/WebP/HEIC/PDF). Users can only add files to their own folder while unverified (max 10) and can't read anyone's. In Admin → Verification, "View document" / "View selfie" open the file through a link that expires after 5 minutes; only an admin unlocked with the passcode gets one. The server checks both files exist in the user's folder before accepting a submission (migration `…13_kyc_documents`).
+- **Documents are deleted 5 days after review.** The `kyc-cleanup` Edge Function, run hourly by pg_cron, removes files of requests approved or rejected more than 5 days ago, and uploads never attached to a request after 5 days. The admin card then shows when they were deleted.
 - **Hide balance.** Eye button on the balance card (or tap the amount) masks the total, the cash/crypto/stocks breakdown, holdings and activity amounts. Remembered per device.
 - **Deposit progress.** Tapping a deposit (Activity or Add Balance → Recent deposits) opens its details with a Submitted → Being reviewed → Credited/Rejected timeline, network and transaction hash. Pending deposits show "Track" in Activity.
-- **Transfer receipts.** Every send-by-email creates a receipt with a reference number (`CW-…`), date, both parties, asset, amount, USD value at the time, fee and note. It opens straight after sending, and from Activity for both sender and recipient (rows marked "Receipt"). "Print or save PDF" prints only the receipt. The recipient's copy masks the sender's email. Receipts live in the new `transfers` table (read-only to users, migration `…10_receipts_and_received_amounts`). Transfers made before this have no receipt.
+- **Transfer receipts.** Every send-by-email creates a receipt with a reference number (`CW-…`), date, both parties, asset, amount, USD value at the time, fee and note. It opens straight after sending, and from Activity for both sender and recipient (rows marked "Receipt"). "Download" saves the receipt as a PDF file. The recipient's copy masks the sender's email. Receipts live in the new `transfers` table (read-only to users, migration `…10_receipts_and_received_amounts`). Transfers made before this have no receipt.
 - **Admin: credit crypto, not just cash.** Users → Add balance now starts on "Crypto": pick the coin received and enter the coin amount (shows the live USD value). "Cash (USD)" is the other option.
 - **Admin: credit the amount that actually arrived.** Confirming a crypto or wallet deposit opens a dialog with the user's figure, the network and a block-explorer link for the transaction hash (Bitcoin, Ethereum, BNB Smart Chain, Solana). The admin can change the amount; the user is credited that, told about the difference, and the original figure is kept in the deposit note and audit log.
 - Sign-in: "Remember me" (session kept after closing the browser, or only for the tab) and "Forgotten password?" (sends the user to support).
@@ -13,6 +15,7 @@
 ### Changed
 - **Verification only for large amounts.** Sending or withdrawing more than $4,999 in one go needs a verified identity; smaller sends and withdrawals no longer do. Unverified users see the form, and the "Verify your identity" prompt appears once the amount goes over $4,999. Enforced on the server too (migration `…11_kyc_threshold`, `private.kyc_threshold_usd()`).
 - **Display currency:** USD (default), GBP or EUR. Naira was removed; anyone who had it is shown USD.
+- **Receipts: "Download" instead of print.** The receipt button now downloads a PDF (`chain-wallet-receipt-CW-….pdf`) built in the browser; the print option is gone.
 - Add Balance: Bank card moved to the bottom and disabled with "Actively being developed".
 
 ## 2026-12-08: production-readiness pass

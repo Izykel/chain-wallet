@@ -130,6 +130,34 @@ export async function call<T = undefined>(fn: string, args?: Record<string, unkn
   return { ok: true, data: data as T, message: d?.message };
 }
 
+// ---------------------------------------------------------------- identity documents
+
+const KYC_BUCKET = 'kyc-documents';
+const EXT: Record<string, string> = { 'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp', 'image/heic': 'heic', 'image/heif': 'heif', 'application/pdf': 'pdf' };
+
+/** Upload a verification file to the user's private folder. Returns its storage path. */
+export async function uploadKycFile(file: File, kind: 'doc' | 'selfie'): Promise<Result<string>> {
+  const { data: auth } = await sb().auth.getUser();
+  if (!auth.user) return { ok: false, error: 'Sign in again to continue.' };
+  const path = `${auth.user.id}/${crypto.randomUUID()}-${kind}.${EXT[file.type] ?? 'bin'}`;
+  const { error } = await sb().storage.from(KYC_BUCKET).upload(path, file, { contentType: file.type, upsert: false });
+  if (error) {
+    const msg = error.message ?? '';
+    if (/size|too large|exceed/i.test(msg)) return { ok: false, error: 'Files must be under 8 MB.' };
+    if (/mime|type/i.test(msg)) return { ok: false, error: 'Upload a photo (JPG, PNG, WebP, HEIC) or PDF.' };
+    if (/row-level|policy|unauthorized|403/i.test(msg)) return { ok: false, error: 'Upload refused. You may have reached the limit of 10 files; contact support.' };
+    return { ok: false, error: friendly(error) };
+  }
+  return { ok: true, data: path };
+}
+
+/** A link to a verification file that works for 5 minutes. Only an unlocked admin gets one. */
+export async function kycFileUrl(path: string): Promise<Result<string>> {
+  const { data, error } = await sb().storage.from(KYC_BUCKET).createSignedUrl(path, 300);
+  if (error || !data?.signedUrl) return { ok: false, error: error ? 'You can’t open this file. Unlock the admin dashboard again, or it may have been deleted.' : OFFLINE };
+  return { ok: true, data: data.signedUrl };
+}
+
 // ---------------------------------------------------------------- accounts
 
 const AUTH_ERRORS: [RegExp, string][] = [

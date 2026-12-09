@@ -127,6 +127,11 @@ export interface KycRequest {
   docNumber: string;
   docFileName: string;
   selfieFileName?: string;
+  /** Storage paths of the uploaded files. Admin only; cleared once the files are deleted. */
+  docPath?: string;
+  selfiePath?: string;
+  /** When the files were deleted (5 days after review). */
+  filesDeletedAt?: number;
   status: ReviewStatus;
   createdAt: number;
   reviewedAt?: number;
