@@ -54,3 +54,11 @@ export const ENDPOINTS = {
   stockLogo: 'https://financialmodelingprep.com/image-stock',
   metamaskDownload: 'https://metamask.io/download/',
 } as const;
+
+/**
+ * Full URL of the app root, e.g. https://chainwallet.online/ or https://izykel.github.io/chain-wallet/.
+ * Use it for links that leave the app (email redirects, referral links), so they work under a sub-path.
+ */
+export function appUrl(path = ''): string {
+  return `${window.location.origin}${import.meta.env.BASE_URL}${path.replace(/^\//, '')}`;
+}

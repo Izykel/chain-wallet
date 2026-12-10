@@ -5,6 +5,7 @@ import { EmptyState } from '../components/EmptyState';
 import { Icon } from '../components/Icon';
 import { PageHeader } from '../components/PageHeader';
 import { StatusBadge } from '../components/StatusBadge';
+import { appUrl } from '../lib/config';
 import { formatDate } from '../lib/format';
 import { useAppState, useUser } from '../hooks/useAppState';
 import { useMoney } from '../hooks/useMoney';
@@ -17,7 +18,7 @@ export default function Refer() {
   const toast = useToast();
   const reward = settings.referralRewardUsd ?? 0;
   const bonus = settings.signupBonusUsd ?? 0;
-  const link = `${window.location.origin}/register?ref=${user.referralCode}`;
+  const link = appUrl(`register?ref=${user.referralCode}`);
 
   const friends = users.filter((u) => u.referredBy === user.id).sort((a, b) => b.joinedAt - a.joinedAt);
   const verified = friends.filter((f) => f.referralRewardedAt).length;

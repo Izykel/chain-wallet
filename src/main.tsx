@@ -15,7 +15,8 @@ if (REMOTE) initRemote();
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
     <ErrorBoundary>
-      <BrowserRouter>
+      {/* basename lets the app run under a sub-path such as GitHub Pages' /chain-wallet/. */}
+      <BrowserRouter basename={import.meta.env.BASE_URL.replace(/\/$/, '')}>
         <ToastProvider>
           <PricesProvider>
             <StocksProvider>

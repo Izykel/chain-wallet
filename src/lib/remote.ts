@@ -4,6 +4,7 @@
  * Realtime reports one, the app reloads its view with get_state() into the same store the UI reads.
  */
 import type { AppState, Result } from '../types';
+import { appUrl } from './config';
 import { emptyState, getState, setState } from './store';
 import { setRememberMe, supabase } from './supabase';
 
@@ -201,7 +202,7 @@ export async function signUp(input: RemoteSignUp): Promise<Result<{ needsConfirm
     password: input.password,
     options: {
       data: { name: input.name.trim().replace(/\s+/g, ' '), gender: input.gender, referral_code: input.referralCode?.trim().toUpperCase() || undefined },
-      emailRedirectTo: `${window.location.origin}/`,
+      emailRedirectTo: appUrl(),
     },
   });
   if (error) return { ok: false, error: authError(error) };
@@ -223,7 +224,7 @@ export async function signOut(): Promise<Result> {
 }
 
 export async function changeEmail(email: string): Promise<Result> {
-  const { error } = await sb().auth.updateUser({ email: email.trim().toLowerCase() }, { emailRedirectTo: `${window.location.origin}/profile` });
+  const { error } = await sb().auth.updateUser({ email: email.trim().toLowerCase() }, { emailRedirectTo: appUrl('profile') });
   if (error) return { ok: false, error: authError(error) };
   return { ok: true, message: 'Check your new inbox to confirm the change.' };
 }

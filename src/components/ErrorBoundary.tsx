@@ -36,7 +36,7 @@ export class ErrorBoundary extends Component<{ children: ReactNode }, State> {
           </p>
           <Button onClick={() => window.location.reload()}>Reload</Button>
           {!update && (
-            <Button variant="secondary" onClick={() => window.location.assign('/')}>
+            <Button variant="secondary" onClick={() => window.location.assign(import.meta.env.BASE_URL)}>
               Back to home
             </Button>
           )}

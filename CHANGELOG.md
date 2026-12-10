@@ -12,6 +12,9 @@
 - **Admin: credit the amount that actually arrived.** Confirming a crypto or wallet deposit opens a dialog with the user's figure, the network and a block-explorer link for the transaction hash (Bitcoin, Ethereum, BNB Smart Chain, Solana). The admin can change the amount; the user is credited that, told about the difference, and the original figure is kept in the deposit note and audit log.
 - Sign-in: "Remember me" (session kept after closing the browser, or only for the tab) and "Forgotten password?" (sends the user to support).
 
+- **GitHub Pages hosting.** `.github/workflows/pages.yml` builds the app and publishes it to https://izykel.github.io/chain-wallet/ on every push to main (Pages source: GitHub Actions; VITE_* values as repository secrets). The app now works under a sub-path: the router, email redirect links, referral links and the error screen use the build's base path (`BASE_PATH`, default `/`).
+- `public/.htaccess` for Apache/LiteSpeed hosts such as Hostinger: page routing, HTTPS redirect, caching and security headers.
+
 ### Changed
 - **Verification only for large amounts.** Sending or withdrawing more than $4,999 in one go needs a verified identity; smaller sends and withdrawals no longer do. Unverified users see the form, and the "Verify your identity" prompt appears once the amount goes over $4,999. Enforced on the server too (migration `…11_kyc_threshold`, `private.kyc_threshold_usd()`).
 - **Display currency:** USD (default), GBP or EUR. Naira was removed; anyone who had it is shown USD.
