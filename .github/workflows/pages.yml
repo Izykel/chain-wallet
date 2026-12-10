@@ -1,6 +1,7 @@
 # Builds Chain Wallet and publishes it to GitHub Pages (https://izykel.github.io/chain-wallet/)
-# on every push to main. Needs Settings → Pages → Source set to "GitHub Actions", and the VITE_*
-# values from your local .env added under Settings → Secrets and variables → Actions.
+# on every push to main. Needs Settings → Pages → Source set to "GitHub Actions".
+# The Supabase URL, publishable key and deposit addresses come from the committed .env.production.
+# The price API keys below are optional secrets; without them the free public limits apply.
 name: Deploy to GitHub Pages
 
 on:
@@ -30,25 +31,9 @@ jobs:
 
       - run: npm ci
 
-      # Without Supabase settings the app would quietly start in demo mode, so stop instead.
-      - name: Check Supabase secrets
-        env:
-          VITE_SUPABASE_URL: ${{ secrets.VITE_SUPABASE_URL }}
-          VITE_SUPABASE_PUBLISHABLE_KEY: ${{ secrets.VITE_SUPABASE_PUBLISHABLE_KEY }}
-        run: |
-          if [ -z "$VITE_SUPABASE_URL" ] || [ -z "$VITE_SUPABASE_PUBLISHABLE_KEY" ]; then
-            echo "::error::Add VITE_SUPABASE_URL and VITE_SUPABASE_PUBLISHABLE_KEY under Settings → Secrets and variables → Actions."
-            exit 1
-          fi
-
       - name: Build
         env:
           BASE_PATH: /${{ github.event.repository.name }}/
-          VITE_SUPABASE_URL: ${{ secrets.VITE_SUPABASE_URL }}
-          VITE_SUPABASE_PUBLISHABLE_KEY: ${{ secrets.VITE_SUPABASE_PUBLISHABLE_KEY }}
-          VITE_HOT_WALLET_BTC: ${{ secrets.VITE_HOT_WALLET_BTC }}
-          VITE_HOT_WALLET_EVM: ${{ secrets.VITE_HOT_WALLET_EVM }}
-          VITE_HOT_WALLET_SOL: ${{ secrets.VITE_HOT_WALLET_SOL }}
           VITE_COINGECKO_API_KEY: ${{ secrets.VITE_COINGECKO_API_KEY }}
           VITE_COINGECKO_PRO: ${{ secrets.VITE_COINGECKO_PRO }}
           VITE_FINNHUB_API_KEY: ${{ secrets.VITE_FINNHUB_API_KEY }}
