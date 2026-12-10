@@ -37,7 +37,8 @@ export function setRememberMe(value: boolean): void {
   }
 }
 
-const sessionStore = {
+/** Follows "Remember me": localStorage when remembered, sessionStorage otherwise. */
+export const sessionStore = {
   getItem(k: string): string | null {
     try {
       return localStorage.getItem(k) ?? sessionStorage.getItem(k);
@@ -64,8 +65,10 @@ const sessionStore = {
   },
 };
 
+export const AUTH_KEY = 'chain-wallet:auth';
+
 export const supabase: SupabaseClient | null = REMOTE
   ? createClient(url!, key!, {
-      auth: { persistSession: true, autoRefreshToken: true, storageKey: 'chain-wallet:auth', storage: sessionStore },
+      auth: { persistSession: true, autoRefreshToken: true, storageKey: AUTH_KEY, storage: sessionStore },
     })
   : null;

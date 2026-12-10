@@ -8,6 +8,8 @@ import { StocksProvider } from './hooks/useStocks';
 import { ToastProvider } from './hooks/useToast';
 import { initRemote } from './lib/remote';
 import { REMOTE } from './lib/supabase';
+// Self-hosted (no request to Google before first paint); only the subsets a page uses are fetched.
+import '@fontsource-variable/inter';
 import './styles.css';
 
 if (REMOTE) initRemote();

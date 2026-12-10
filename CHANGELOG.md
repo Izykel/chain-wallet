@@ -16,6 +16,8 @@
 - `public/.htaccess` for Apache/LiteSpeed hosts such as Hostinger: page routing, HTTPS redirect, caching and security headers.
 
 ### Changed
+
+- **Faster start-up.** Signed-in users see their last-known account at once while fresh data loads (cached in the same storage as the sign-in; never for the admin view). The browser connects to Supabase while the app is still downloading, and Inter is self-hosted instead of loaded from Google Fonts.
 - **Verification only for large amounts.** Sending or withdrawing more than $4,999 in one go needs a verified identity; smaller sends and withdrawals no longer do. Unverified users see the form, and the "Verify your identity" prompt appears once the amount goes over $4,999. Enforced on the server too (migration `…11_kyc_threshold`, `private.kyc_threshold_usd()`).
 - **Display currency:** USD (default), GBP or EUR. Naira was removed; anyone who had it is shown USD.
 - **Receipts: "Download" instead of print.** The receipt button now downloads a PDF (`chain-wallet-receipt-CW-….pdf`) built in the browser; the print option is gone.

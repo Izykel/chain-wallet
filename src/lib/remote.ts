@@ -6,7 +6,7 @@
 import type { AppState, Result } from '../types';
 import { appUrl } from './config';
 import { emptyState, getState, setState } from './store';
-import { setRememberMe, supabase } from './supabase';
+import { AUTH_KEY, sessionStore, setRememberMe, supabase } from './supabase';
 
 const sb = () => supabase!;
 const TABLES = ['profiles', 'holdings', 'deposits', 'withdrawals', 'kyc_requests', 'investments', 'transactions', 'notifications', 'settings'];
@@ -22,10 +22,53 @@ type ServerState = Omit<AppState, 'version' | 'session'> & { adminUnlocked: bool
 function apply(data: ServerState | null) {
   if (!data || !currentUid) {
     setState(() => emptyState(false));
+    clearCache();
     return;
   }
   const { adminUnlocked, isAdmin, ...rest } = data;
   setState((s) => ({ ...s, ...rest, session: { userId: currentUid, adminUnlocked, isAdmin, booting: false } }));
+  saveCache(currentUid, data);
+}
+
+// ---------------------------------------------------------------- start-up cache
+// The first get_state() can take seconds on a slow link, so the last copy is kept on this device
+// (in the same storage as the sign-in, so "Remember me" off means it goes when the tab closes) and
+// shown at once while fresh data loads. Display only: every change is still checked by the server.
+// The admin view holds other people's data, so it is never cached.
+
+const CACHE_KEY = 'chain-wallet:cache';
+const CACHE_VERSION = 1;
+
+interface Cached {
+  v: number;
+  uid: string;
+  data: ServerState;
+}
+
+function saveCache(uid: string, data: ServerState) {
+  if (data.adminUnlocked) return clearCache();
+  try {
+    sessionStore.setItem(CACHE_KEY, JSON.stringify({ v: CACHE_VERSION, uid, data } satisfies Cached));
+  } catch {
+    /* storage full: start-up just waits for the server */
+  }
+}
+
+function clearCache() {
+  sessionStore.removeItem(CACHE_KEY);
+}
+
+/** Show the cached account if it belongs to the saved sign-in. */
+function restoreCache() {
+  try {
+    const uid: string | undefined = JSON.parse(sessionStore.getItem(AUTH_KEY) ?? 'null')?.user?.id;
+    const cached: Cached | null = JSON.parse(sessionStore.getItem(CACHE_KEY) ?? 'null');
+    if (!uid || !cached || cached.v !== CACHE_VERSION || cached.uid !== uid || cached.data.adminUnlocked) return;
+    const { adminUnlocked: _a, isAdmin, ...rest } = cached.data;
+    setState((s) => ({ ...s, ...rest, session: { userId: uid, adminUnlocked: false, isAdmin, booting: false } }));
+  } catch {
+    clearCache();
+  }
 }
 
 /** Reload everything the signed-in user (or unlocked admin) can see. Calls made meanwhile are merged. */
@@ -92,6 +135,7 @@ let started = false;
 export function initRemote() {
   if (started || !supabase) return;
   started = true;
+  restoreCache();
   sb().auth.onAuthStateChange((event, session) => {
     const uid = session?.user?.id ?? null;
     if (uid !== currentUid) {
@@ -100,6 +144,7 @@ export function initRemote() {
     }
     if (!uid) {
       setState(() => emptyState(false));
+      clearCache();
       void loadPublicSettings();
       return;
     }
